@@ -645,12 +645,12 @@ function applyPatch(text: string, patch: Patch) {
         withShell,
       )
     : withShell
-  const withMcpApps =
-    patch.experimental?.mcp_apps === undefined
-      ? withAgents
-      : editConfigJson(withAgents, ["experimental", "mcp_apps"], patch.experimental.mcp_apps ?? undefined)
-  if (patch.experimental?.env_secrets === undefined) return withMcpApps
-  return editConfigJson(withMcpApps, ["experimental", "env_secrets"], patch.experimental.env_secrets ?? undefined)
+  let next = withAgents
+  for (const [key, value] of Object.entries(patch.experimental ?? {})) {
+    if (value === undefined) continue
+    next = editConfigJson(next, ["experimental", key], value ?? undefined)
+  }
+  return next
 }
 
 function applyAgentModelPatch(text: string, id: string, model: string | null) {

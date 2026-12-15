@@ -1,10 +1,10 @@
 ## [API](https://opencode.ai/docs/build/api)
 
-OpenCode exposes an HTTP API from its server.
+Anvil Code exposes an HTTP API from its server.
 
 Use your built-in tools first (including `tools.opencode.*` and other Code Mode
 namespaces in `search(...)`). Only fall back to `fetch("opencode:///api/...")`
-for things they do not cover. It reaches this OpenCode server,
+for things they do not cover. It reaches this Anvil Code server,
 already signed in, and uses the session's directory. The `sessionID` global
 holds the calling session's ID:
 

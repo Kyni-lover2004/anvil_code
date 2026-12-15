@@ -17,8 +17,14 @@ export interface Input extends Schema.Schema.Type<typeof Input> {}
 export const Input = Schema.Struct({
   query: Schema.String,
   providerID: ID.pipe(optional),
+  allowedDomains: Schema.Array(Schema.String)
+    .pipe(optional)
+    .annotate({ description: "Only return results whose URL is on one of these domains" }),
+  blockedDomains: Schema.Array(Schema.String)
+    .pipe(optional)
+    .annotate({ description: "Never return results whose URL is on one of these domains" }),
 }).annotate({ identifier: "WebSearch.Input" })
-export type ProviderInput = Pick<Input, "query">
+export type ProviderInput = Pick<Input, "query" | "allowedDomains" | "blockedDomains">
 
 export interface Result extends Schema.Schema.Type<typeof Result> {}
 export const Result = Schema.Struct({

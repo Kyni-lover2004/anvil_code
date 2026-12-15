@@ -8,8 +8,9 @@ export * as EditTool from "./edit.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { ToolFailure } from "@opencode/ai/effect"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Flag } from "../../flag.js"
+import { Lsp } from "../../lsp.js"
 import { toolFailure } from "../runtime.js"
 import { FileMutation } from "../../file-mutation.js"
 import { FileWrite } from "../../file-write.js"
@@ -268,10 +269,29 @@ const countBefore = (positions: number[], offset: number) => {
   return low
 }
 
+/** Prepare one exact replacement without writing; multi_edit uses this on the evolving buffer. */
+export const prepare = (source: string, input: typeof Input.Type) => {
+  if (input.oldString === input.newString) return { error: "oldString and newString are identical" } as const
+  if (input.oldString === "") return { error: "oldString must not be empty" } as const
+  const endingsOnly = input.oldString.replaceAll("\r", "") === input.newString.replaceAll("\r", "")
+  const { matches, replace } = endingsOnly
+    ? { matches: findOccurrences(source, input.oldString), replace: () => input.newString }
+    : matchView(source, input.oldString, input.newString)
+  if (!matches.length) return { error: "Could not find oldString", hint: missHint(source, input.oldString, input.newString) } as const
+  if (matches.length > 1 && input.replaceAll !== true)
+    return { error: `Found ${matches.length} matches for oldString; add context or set replaceAll` } as const
+  const selected = input.replaceAll ? matches : matches.slice(0, 1)
+  const text = [
+    ...selected.flatMap((match, index) => [source.slice(selected[index - 1]?.end ?? 0, match.start), replace(match)]),
+    source.slice(selected.at(-1)?.end ?? 0),
+  ].join("")
+  if (text === source) return { error: "The edit leaves the file unchanged" } as const
+  return { text, count: selected.length } as const
+}
+
 /** Deferred edit behavior and UX integrations remain visible at the model-facing seam. */
 // TODO: Publish watcher/file-edit events after watcher integration exists.
 // TODO: Add snapshots / undo after design exists.
-// TODO: Add LSP notification and diagnostics after LSP runtime exists.
 
 export const Plugin = {
   id: "opencode.tool.edit",
@@ -280,6 +300,7 @@ export const Plugin = {
     const fileWrite = yield* FileWrite.Service
     const permission = yield* Permission.Service
     const flags = yield* Flag.Service
+    const lsp = Option.getOrUndefined(yield* Effect.serviceOption(Lsp.Service))
 
     yield* ctx.tool
       .transform((editor) =>
@@ -380,8 +401,13 @@ export const Plugin = {
                 preview && result.resource === target.resource && formatted === replaced
                   ? preview
                   : fileDiff(result.resource, source, formatted)
+              // Diagnostics are a report, never a gate: a broken or slow server costs nothing here.
+              const diagnostics = lsp ? yield* lsp.report(target) : undefined
+              const section = Lsp.section(result.resource, diagnostics ?? [])
               return {
-                output: `Edited ${result.resource} (${replacements} replacement${replacements === 1 ? "" : "s"})`,
+                output:
+                  `Edited ${result.resource} (${replacements} replacement${replacements === 1 ? "" : "s"})` +
+                  (section ? `\n\n${section}` : ""),
                 metadata: { files: [diff] },
               }
             }).pipe(fileMutation.withLock([input.path]), Effect.mapError(toolFailure(`Unable to edit ${input.path}`)))

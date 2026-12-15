@@ -21,6 +21,22 @@ export const Overrides = Context.Reference<string | undefined>("@opencode/Flag/O
 // Any other channel, such as a release or a branch preview build, keeps flags off so none turns on by accident.
 const onByDefault = (channel: string) => channel === "local" || channel === "dev"
 
+// Anvil Code stable builds turn on vetted Block 1 capabilities out-of-the-box unless overridden.
+const ANVIL_STABLE_DEFAULTS = new Set<string>([
+  "todo",
+  "home_memory",
+  "full_codemode",
+  "codemode_agents",
+  "codemode_repl",
+  "codemode_wait",
+  "codemode_shell_timeout",
+  "sqlite_fts",
+  "session_tools",
+  "compaction_jobs",
+  "sidebar_multi_select",
+  "mcp_apps",
+])
+
 /**
  * Resolves every flag: `OPENCODE_FLAGS` (`key` or `-key`, then `all`), then `experimental.<key>` from the highest-priority
  * document that sets `experimental` (the same document every other `experimental` setting reads), then `all_flags: true`
@@ -60,7 +76,9 @@ export function resolve(input: {
         ? [override, "env"]
         : configured !== undefined
           ? [configured, "config"]
-          : [!optInOnly && onByDefault(input.channel), "default"]
+          : input.channel === "stable" && ANVIL_STABLE_DEFAULTS.has(key)
+            ? [true, "default"]
+            : [!optInOnly && onByDefault(input.channel), "default"]
     return { enabled, source }
   })
 }

@@ -51,6 +51,7 @@ import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Integration } from "../integration.js"
 import { Job } from "../job.js"
 import { KV } from "../kv.js"
+import { Lsp } from "../lsp.js"
 import { Location } from "../location.js"
 import { Machines } from "../machine/machines.js"
 import { ModelsDev } from "../models-dev.js"
@@ -77,6 +78,7 @@ import { SkillDiscovery } from "../skill/discovery.js"
 import { Watcher } from "../filesystem/watcher.js"
 import { PatchTool } from "../tool/plugin/patch.js"
 import { EditTool } from "../tool/plugin/edit.js"
+import { MultiEditTool } from "../tool/plugin/multi-edit.js"
 import { EnvSecretTool } from "../tool/plugin/env-secret.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
@@ -90,6 +92,7 @@ import { McpResourceTools } from "../tool/plugin/mcp-resource.js"
 import { OpenCodeTools } from "../tool/plugin/opencode.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { ReadTool } from "../tool/plugin/read.js"
+import { DiagnosticsTool } from "../tool/plugin/diagnostics.js"
 import { ArtifactTools } from "../tool/plugin/artifact.js"
 import { AutomationTools } from "../tool/plugin/automation.js"
 import { CrossSessionTools } from "../tool/plugin/cross-session.js"
@@ -175,6 +178,7 @@ const nodes = [
   KV.node,
   aiClient,
   Location.node,
+  Lsp.node,
   Machines.node,
   ModelsDev.node,
   Mcp.node,
@@ -238,6 +242,7 @@ const pre = [
   VerbosityPlugin.Plugin,
   IdentityPlugin.Plugin,
   EditTool.Plugin,
+  MultiEditTool.Plugin,
   EnvSecretTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
@@ -249,6 +254,7 @@ const pre = [
   McpResourceTools.Plugin,
   QuestionTool.Plugin,
   ReadTool.Plugin,
+  DiagnosticsTool.Plugin,
   ArtifactTools.Plugin,
   AutomationTools.Plugin,
   CancelTool.Plugin,
