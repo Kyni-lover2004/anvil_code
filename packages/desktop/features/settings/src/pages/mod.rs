@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod appearance;
+mod appearance_colors;
 pub mod console_link;
 pub mod experimental;
 pub mod extensions;

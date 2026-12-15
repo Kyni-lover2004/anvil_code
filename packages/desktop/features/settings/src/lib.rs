@@ -10,6 +10,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent_flags;
+pub use agent_flags::AgentFlags;
 pub mod host;
 mod mode_card;
 pub mod new_navigation;
@@ -73,8 +75,12 @@ pub struct Settings {
     pub auto_accept: bool,
     /// Projects whose own Auto-accept permissions overrides that default, by project id.
     pub project_auto_accept: BTreeMap<String, bool>,
-    /// Desktop's colour theme id (`opencode_ui::themes`); `oc-2` is OpenCode's own.
+    /// Desktop's colour theme id (`opencode_ui::themes`); `oc-2` is Anvil Code's default.
     pub theme: String,
+    /// Project folder icon tint preset id or `#RRGGBB` hex (`rose` by default).
+    pub folder_color: String,
+    /// Secondary / accent color preset id or `#RRGGBB` hex (`default` = theme's accent).
+    pub accent_color: String,
     pub reduce_motion: ReduceMotion,
     /// Appearance › Text rendering: how Rune rasterises text ([`TextRenderer`]).
     pub text_renderer: TextRenderer,
@@ -154,6 +160,8 @@ pub struct Settings {
     pub start_in: StartIn,
     /// Which checkout of the current project a new session uses (`workspaces.worktree`).
     pub worktree: Worktree,
+    /// Anvil Code agent capability flags enabled by default and synced to the server.
+    pub agent_flags: AgentFlags,
     /// Where each project's last session started (`workspaces.lastUsed`): `"default"` (its main
     /// checkout or an existing worktree) or `"workspace"` (a new worktree).
     pub last_used: BTreeMap<String, String>,
@@ -218,6 +226,8 @@ impl Default for Settings {
             auto_accept: false,
             project_auto_accept: BTreeMap::new(),
             theme: opencode_ui::themes::DEFAULT.into(),
+            folder_color: opencode_ui::anvil_colors::DEFAULT_FOLDER.into(),
+            accent_color: opencode_ui::anvil_colors::DEFAULT_ACCENT.into(),
             reduce_motion: ReduceMotion::default(),
             text_renderer: TextRenderer::default(),
             renderer: Renderer::default(),
@@ -252,6 +262,7 @@ impl Default for Settings {
             language: None,
             start_in: StartIn::default(),
             worktree: Worktree::default(),
+            agent_flags: AgentFlags::default(),
             last_used: BTreeMap::new(),
             follow_up: FollowUp::default(),
             question_submit: QuestionSubmitKey::default(),
@@ -289,6 +300,7 @@ impl Settings {
             m.insert("backgroundNoticeShown".into(), json!(self.background_notice_shown));
             m.insert("disableLocalServer".into(), json!(self.disable_local_server));
             if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
+            m.insert("agentFlags".into(), self.agent_flags.to_json());
             if let Some(on) = self.question_composer { m.insert("questionComposer".into(), json!(on)); }
             if let Some(on) = self.sidebar_sections { m.insert("sidebarSections".into(), json!(on)); }
             if let Some(on) = self.smooth_timeline { m.insert("smoothTimelineV2".into(), json!(on)); }
@@ -326,6 +338,8 @@ impl Settings {
         m.insert("notifications".into(), self.notify.to_json());
         m.insert("permissions".into(), json!({ "autoApprove": self.auto_accept, "projects": self.project_auto_accept }));
         m.insert("theme".into(), json!(self.theme));
+        m.insert("folderColor".into(), json!(self.folder_color));
+        m.insert("accentColor".into(), json!(self.accent_color));
         m.insert("reduceMotion".into(), json!(self.reduce_motion.name()));
         m.insert("textRenderer".into(), json!(self.text_renderer.name()));
         m.insert("renderer".into(), json!(self.renderer.name()));
@@ -384,6 +398,8 @@ impl Settings {
             auto_accept: v["permissions"]["autoApprove"].as_bool().unwrap_or(false),
             project_auto_accept: v["permissions"]["projects"].as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_bool()?))).collect()).unwrap_or_default(),
             theme: theme_id(v["theme"].as_str().unwrap_or_default()),
+            folder_color: opencode_ui::anvil_colors::normalize_folder_spec(v["folderColor"].as_str().unwrap_or_default()),
+            accent_color: opencode_ui::anvil_colors::normalize_accent_spec(v["accentColor"].as_str().unwrap_or_default()),
             reduce_motion: ReduceMotion::parse(v["reduceMotion"].as_str()),
             text_renderer: TextRenderer::parse(v["textRenderer"].as_str()),
             renderer: Renderer::parse(v["renderer"].as_str()),
@@ -460,6 +476,7 @@ impl Settings {
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),
             scroll_to_bottom_on_submit: v["scrollToBottomOnSubmit"].as_bool().unwrap_or(d.scroll_to_bottom_on_submit),
             file_links: FileLinks::parse(v["fileLinks"].as_str()),
+            agent_flags: AgentFlags::from_json(&v["agentFlags"]),
             new_navigation: new_navigation::NavigationSettings::from_json(
                 if v["newNavigation"].is_object() { &v["newNavigation"] } else { &v["navigation"] },
             ),
@@ -758,35 +775,22 @@ pub fn settings_key(host: &mut dyn SettingsHost, ev: &KeyEvent, tx: &mut Tx) -> 
     false
 }
 
-/// Escape or Back to app leaves Settings (no-op on root pages in a dedicated Settings window).
 pub fn back_to_app(host: &mut dyn SettingsHost, tx: &mut Tx) {
     if host.is_settings_window() || host.try_navigate_back_from_settings(tx) { return; }
     close_settings(host);
     host.restore_focus_after_settings_close(tx);
 }
 
-/// Opens Settings on Preferences or closes it when already open.
 pub fn toggle_settings(host: &mut dyn SettingsHost, tx: &mut Tx) {
     tx.instant();
-    if host.settings_open() {
-        close_settings(host);
-    } else {
-        open_settings_tx(host, pages::Page::General, tx);
-        host.on_toggle_settings_opened(tx);
-    }
+    if host.settings_open() { close_settings(host); } else { open_settings_tx(host, pages::Page::General, tx); host.on_toggle_settings_opened(tx); }
 }
 
-/// Runs every Settings per-frame poll in one call (search reveal, server retry, worktree delete,
-/// project blur-save, About wordmark scramble, and Projects inline rename blur).
+/// Runs every Settings per-frame poll in one call.
 pub fn poll(host: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
-    changed |= search::poll(host, tx);
-    changed |= pages::models::poll(host, tx);
+    let mut changed = search::poll(host, tx) | pages::models::poll(host, tx);
     pages::servers::unavailable::poll(host, tx);
-    changed |= pages::worktrees::poll(host, tx);
-    changed |= pages::project::poll(host, tx);
-    changed |= pages::about::poll(host, now, tx);
-    changed |= pages::projects::poll(host);
+    changed |= pages::worktrees::poll(host, tx) | pages::project::poll(host, tx) | pages::about::poll(host, now, tx) | pages::projects::poll(host);
     changed
 }
 

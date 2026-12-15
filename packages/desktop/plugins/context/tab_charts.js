@@ -21,10 +21,13 @@ function modeBtn(view, key, label, active, onPress) {
         {
             key,
             role: "button",
-            h: 18,
-            px: 4,
+            h: 20,
+            px: 7,
             align: "center",
-            radius: 3,
+            radius: 5,
+            fill: active ? "surface-2" : undefined,
+            border: active ? "border-weak" : undefined,
+            borderWidth: active ? 0.5 : 0,
             hover: "surface-hover",
             hoverTransition: 0.18,
             label,
@@ -35,8 +38,8 @@ function modeBtn(view, key, label, active, onPress) {
                 size: 11,
                 weight: active ? "medium" : "regular",
                 lineHeight: 14,
-                color: active ? "text-muted" : "text-faint",
-                opacity: active ? 0.92 : 0.48,
+                color: active ? "text-chrome" : "text-faint",
+                opacity: active ? 0.96 : 0.68,
                 noWrap: true,
             }),
         ]
@@ -200,7 +203,7 @@ function getMapLayout(state, snap, pal, innerW) {
             fillDimSelHex: st.fillDimSelHex,
             iconName: CAT_ICON[styleCat] || "file-document",
             iconColor: isOther ? "text-muted" : st.iconHex,
-            tileRad: Math.max(2, Math.min(4, Math.floor(Math.min(rw, rh) * 0.45))),
+            tileRad: Math.max(3, Math.min(6, Math.floor(Math.min(rw, rh) * 0.45))),
             showName: rw >= needW && rh >= 24,
             showVal: rw >= 48 && rh >= 42,
             tall: rw >= 90 && rh >= 56,
@@ -352,7 +355,7 @@ function buildMap(env, view, pal, snap, innerW, smallSet, sel, hov, sheenImg, ha
     return ui.col({ key: "sec-map", w: "full", gap: 4 }, [
         mapHdr,
         ui.box(
-            { w: "full", pad: trayPad, radius: 7, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+            { w: "full", pad: trayPad, radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
             [ui.frame({ key: "um-frame", w: mapW, h: mapH }, tiles)]
         ),
     ]);
@@ -378,8 +381,8 @@ function buildBarPlot(key, sharedDot, chartH, padT, padB, n, barNodes) {
 
 function barCell(key, h, fill, opacity) {
     return ui.box(
-        { key, grow: 1, minW: 1, maxW: 28, h, radius: 1, fill: "surface-1" },
-        [ui.box({ w: "full", h: "full", radius: 1, fill, opacity })]
+        { key, grow: 1, minW: 1, maxW: 28, h, radius: 2, fill: "surface-1" },
+        [ui.box({ w: "full", h: "full", radius: 2, fill, opacity })]
     );
 }
 
@@ -500,7 +503,7 @@ function buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, sharedD
                 }
             });
             return ui.col(
-                { w: "full", px: 10, pt: 8, pb: 5, gap: 4, radius: 6, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+                { w: "full", px: 10, pt: 8, pb: 6, gap: 4, radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
                 [
                     buildBarPlot("ut-cache", sharedDot, chartH, padT, padB, n, barNodes),
                     ui.row({ w: "full", align: "center", justify: "between" }, [
@@ -524,7 +527,7 @@ function buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, sharedD
                 totalImg && ui.image({ image: totalImg, fit: "fill", pin: { left: 0, top: 0, right: 0, bottom: 0 } }),
             ]));
             return ui.col(
-                { w: "full", px: 10, pt: 8, pb: 5, gap: 4, radius: 6, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+                { w: "full", px: 10, pt: 8, pb: 6, gap: 4, radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
                 [
                     plotNode,
                     ui.row({ w: "full", align: "center", justify: "between" }, [
@@ -577,7 +580,7 @@ function buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, sharedD
                     const hi = barState === 3;
                     const dim = barState === 1;
                     const isPeak = barState === 2;
-                    return barCell(`tb-${b}`, bin.bh, hi ? "surface-inverse" : palette.cat(pal, bin.catId).dotHex, dim ? 0.30 : hi || isPeak ? 0.96 : 0.80);
+                    return barCell(`tb-${b}`, bin.bh, hi ? "text-interactive" : palette.cat(pal, bin.catId).barHex, dim ? 0.28 : hi || isPeak ? 0.94 : 0.72);
                 });
             }
             return buildBarPlot("ut-bars", sharedDot, chartH, padT, padB, n, barNodes);
@@ -590,7 +593,7 @@ function buildTemporal(env, view, pal, snap, innerW, smallSet, focusKey, sharedD
             ])
         );
         cardNode = ui.col(
-            { w: "full", px: 10, pt: 8, pb: 5, gap: 4, radius: 6, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+            { w: "full", px: 10, pt: 8, pb: 6, gap: 4, radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
             [plotNode, axisNode]
         );
     }

@@ -37,8 +37,9 @@ pub fn settings_card<'a, K: AsRef<str>, D: AsRef<str>>(p: &Pal, key: &str, items
 /// `border-base` bottom border, which takes a device pixel.
 pub fn list(p: &Pal, key: &str, rows: Vec<El>) -> El {
     let n = rows.len();
+    let card_fill = if p.dark { rune::color::hex("#171717").unwrap_or(p.layer1) } else { p.layer1 };
     rows.into_iter().enumerate().fold(
-        col().key(key.to_owned()).w_full().px(20.0).radius(8.0).fill(p.layer1).box_shadow(Pal::ring_in(p.border_muted)),
+        col().key(key.to_owned()).w_full().px(20.0).radius(10.0).fill(card_fill).box_shadow(Pal::ring_in(p.border)),
         |l, (i, r)| l.child(r).children((i + 1 < n).then(|| rule(0.5, p.border))),
     )
 }

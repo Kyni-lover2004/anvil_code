@@ -124,14 +124,14 @@ function totalCurveState(images, cache, pal, steps, limit, trigger, dataSig) {
 
         const parts = [
             `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 2}" height="${h * 2}" viewBox="0 0 ${w} ${h}">`,
-            `<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${pal.textStrongRgb}" stop-opacity="0.16"/><stop offset="100%" stop-color="${pal.textStrongRgb}" stop-opacity="0.0"/></linearGradient></defs>`,
+            `<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${pal.accentInkRgb}" stop-opacity="0.22"/><stop offset="100%" stop-color="${pal.accentInkRgb}" stop-opacity="0.0"/></linearGradient></defs>`,
         ];
         if (trigger && trigger > 0 && trigger <= yMax) {
             const ty = yNum(trigger).toFixed(1);
             parts.push(`<line x1="${padL}" y1="${ty}" x2="${w - padR}" y2="${ty}" stroke="${pal.textFaintRgb}" stroke-width="0.75" stroke-dasharray="3,4" opacity="0.65"/>`);
         }
         if (n === 1) {
-            parts.push(`<circle cx="${xNum(0).toFixed(1)}" cy="${yNum(steps[0].prompt).toFixed(1)}" r="2.8" fill="${pal.textStrongRgb}"/>`);
+            parts.push(`<circle cx="${xNum(0).toFixed(1)}" cy="${yNum(steps[0].prompt).toFixed(1)}" r="2.8" fill="${pal.accentInkRgb}"/>`);
         } else if (n > 1) {
             const flushSeg = (a, b) => {
                 if (b <= a) return;
@@ -139,7 +139,7 @@ function totalCurveState(images, cache, pal, steps, limit, trigger, dataSig) {
                 for (let i = a; i <= b; i++) pts.push(`${xNum(i).toFixed(1)},${yNum(steps[i].prompt).toFixed(1)}`);
                 parts.push(`<polygon points="${xNum(a).toFixed(1)},${baseY} ${pts.join(" ")} ${xNum(b).toFixed(1)},${baseY}" fill="${pal.layer1Rgb}" opacity="0.88"/>`);
                 parts.push(`<polygon points="${xNum(a).toFixed(1)},${baseY} ${pts.join(" ")} ${xNum(b).toFixed(1)},${baseY}" fill="url(#ag)"/>`);
-                parts.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${pal.textStrongRgb}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`);
+                parts.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${pal.accentInkRgb}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`);
             };
             let segStart = 0;
             for (let i = 1; i < n; i++) {
@@ -151,7 +151,7 @@ function totalCurveState(images, cache, pal, steps, limit, trigger, dataSig) {
                 }
             }
             flushSeg(segStart, n - 1);
-            parts.push(`<circle cx="${xNum(n - 1).toFixed(1)}" cy="${yNum(steps[n - 1].prompt).toFixed(1)}" r="2.8" fill="${pal.textStrongRgb}"/>`);
+            parts.push(`<circle cx="${xNum(n - 1).toFixed(1)}" cy="${yNum(steps[n - 1].prompt).toFixed(1)}" r="2.8" fill="${pal.accentInkRgb}"/>`);
         }
         parts.push("</svg>");
         return parts.join("");

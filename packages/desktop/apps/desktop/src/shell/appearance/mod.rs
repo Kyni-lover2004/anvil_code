@@ -213,6 +213,11 @@ pub(crate) fn warm_launch_theme() {
     let readable = saved.as_ref().is_some_and(crate::settings::Settings::readability);
     opencode_ui::readability::set_frame(readable, false);
     crate::themes::set_active(&theme_id);
+    if let Some(s) = saved.as_ref() {
+        crate::themes::set_folder_color(&s.folder_color);
+        crate::themes::set_accent_color(&s.accent_color);
+        s.agent_flags.sync_active();
+    }
     match scheme {
         crate::settings::Scheme::Dark => {
             session_view::palette::kit(&session_view::palette::pal(true));

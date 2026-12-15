@@ -113,6 +113,8 @@ impl TerminalSurfaceHost for App {
             Some(c) => crate::themes::set_active(crate::themes::contrast(&c)),
             None => crate::themes::set_active(theme_id),
         }
+        crate::themes::set_folder_color(&settings.folder_color);
+        crate::themes::set_accent_color(&settings.accent_color);
         crate::themes::set_raised_contrast(increased_contrast);
         let dark = settings.is_dark(system_contrast.map(|c| c.window), system_dark);
         crate::palette::pal(dark)

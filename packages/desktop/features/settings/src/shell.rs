@@ -7,7 +7,7 @@
 use opencode_i18n::t;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::popup::{self, Item, Menu, MenuButton as _, PopupHost};
-use rune::{Color, Drag, El, Phase, PointerButton, Tx, col, el, icon, row, text};
+use rune::{Color, Drag, El, Phase, PointerButton, Shadow, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 use opencode_ui::palette::Pal;
 
@@ -362,12 +362,11 @@ fn nav_item<H: SettingsHost + 'static>(s: &H, p: &Pal, page: &Page) -> El {
         // `tabs-v2-trigger`'s gap is 8 (opencode#65998; measured next to official).
         .gap(8.0)
         .center_y()
-        .radius(6.0)
+        .radius(7.0)
         .focus_inset(p)
-        .fill(if on { p.layer3 } else { Color::TRANSPARENT })
-        // Under the pointer a row that isn't the open page takes `bg-layer-01` and the base ink,
-        // over 120 ms (`transition: background-color, color 120ms ease-in-out`).
-        .hover(if on { p.layer3 } else { p.layer1 })
+        .fill(if on { p.layer1 } else { Color::TRANSPARENT })
+        .box_shadow(if on { Pal::ring_in(p.border_muted) } else { Shadow::default() })
+        .hover(if on { p.layer1 } else { p.hover })
         .hover_group()
         .hover_motion(NAV_FADE, NAV_FADE)
         .on_press(move |s: &mut H, tx: &mut Tx| press_nav_item(s, &to, tx))

@@ -83,7 +83,7 @@ pub(crate) fn field_selection(
 /// Cache slot for one default-theme [`Pal`] entry paired with its [`SelectionKey`] so runtime OS
 /// accent or highlight changes (or an early read before `system_accent()` initializes) rebuild
 /// the slot instead of freezing a stale highlight.
-pub(crate) struct PalSlot(Mutex<Option<(SelectionKey, Arc<Pal>)>>);
+pub(crate) struct PalSlot(Mutex<Option<(u64, SelectionKey, Arc<Pal>)>>);
 
 impl PalSlot {
     pub(crate) const fn new() -> Self {
@@ -92,6 +92,7 @@ impl PalSlot {
 
     pub(crate) fn get_or_build(
         &self,
+        generation: u64,
         dark: bool,
         active: ActiveSelection,
         build: impl FnOnce(ActiveSelection) -> Pal,
@@ -99,21 +100,23 @@ impl PalSlot {
         let key = active.key();
         {
             let guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((cached_key, pal)) = guard.as_ref()
+            if let Some((cached_gen, cached_key, pal)) = guard.as_ref()
+                && *cached_gen == generation
                 && *cached_key == key
             {
                 return Arc::clone(pal);
             }
         }
         let built = Arc::new(build(active));
-        if is_current_selection(key, dark) {
+        if is_current_selection(key, dark) && generation == crate::themes::generation() {
             let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((cached_key, pal)) = guard.as_ref()
+            if let Some((cached_gen, cached_key, pal)) = guard.as_ref()
+                && *cached_gen == generation
                 && *cached_key == key
             {
                 return Arc::clone(pal);
             }
-            *guard = Some((key, Arc::clone(&built)));
+            *guard = Some((generation, key, Arc::clone(&built)));
         }
         built
     }

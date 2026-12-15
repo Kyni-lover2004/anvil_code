@@ -205,6 +205,8 @@ pub(super) fn pane_shell(
         .w_full()
         .grow(1.0)
         .min_h(0.0)
+        .border_sides([0.5, 0.0, 0.0, 0.0], p.border_muted)
+        .border_layout()
         .child(viewport)
         .children(find_bar)
         .children(failure.map(|why| {

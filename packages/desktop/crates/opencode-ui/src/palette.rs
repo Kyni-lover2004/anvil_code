@@ -297,7 +297,6 @@ thread_local! {
 }
 
 pub(crate) static PALS: [[[[crate::field_selection::PalSlot; 2]; 2]; 2]; 2] = [const { [const { [const { [const { crate::field_selection::PalSlot::new() }; 2] }; 2] }; 2] }; 2];
-pub(crate) static DEFAULT_KITS: [[[OnceLock<Arc<Kit>>; 2]; 2]; 2] = [const { [const { [const { OnceLock::new() }; 2] }; 2] }; 2];
 pub(crate) static THEMED: OnceLock<Mutex<HashMap<PalKey, Arc<Pal>>>> = OnceLock::new();
 pub(crate) static KITS: OnceLock<Mutex<HashMap<KitKey, Arc<Kit>>>> = OnceLock::new();
 
@@ -461,7 +460,21 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
     let avatar = |n: &str| (c(&format!("avatar-bg-{n}")), c(&format!("avatar-border-{n}")));
     let text = c("text-text-base");
     let layer2 = c("background-bg-layer-02");
-    let bg_accent = c("background-bg-accent");
+    let (bg_accent, text_accent, accent_hover, border_focus, icon_accent, icon_accent_hover) =
+        if let Some((ov_fill, ov_ink, ov_hover, ov_focus)) = crate::anvil_colors::accent_override(dark)
+            && !is_contrast(theme)
+        {
+            (ov_fill, ov_ink, ov_hover, ov_focus, ov_ink, ov_hover)
+        } else {
+            (
+                c("background-bg-accent"),
+                c("text-text-accent"),
+                c("text-text-accent-hover"),
+                c("border-border-focus"),
+                c("icon-icon-accent"),
+                c("icon-icon-accent-hover"),
+            )
+        };
     let themed = theme > 0 && !fell_back;
     let success = c("state-fg-success");
     let danger = c("state-fg-danger");
@@ -500,15 +513,15 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         lift: if dark { text } else { Color::WHITE },
         // Resolved `oc-2` `--text-stronger` (`terminal.tsx:232`, `themes.json:6,31`): `#171717` light / `#ededed` dark.
         term_fg: oc2("text-stronger", "#ededed", "#171717"),
-        diff_add, diff_del, accent_hover: c("text-text-accent-hover"), code_bg,
+        diff_add, diff_del, accent_hover, code_bg,
         danger_bg: c("state-bg-danger"), danger_border: c("state-border-danger"),
         diff: diff_ink(&t, themed, dark, diff_add, diff_del, text, code_bg, bg_accent),
         v2: V2 {
             bg_inverse: c("background-bg-inverse"), bg_code_path: c("background-bg-code-path"),
-            text_inverse: c("text-text-inverse"), text_code_accent: c("text-text-code-accent"),
+            text_inverse: c("text-text-inverse"), text_code_accent: if crate::anvil_colors::has_accent_override() { text_accent } else { c("text-text-code-accent") },
             text_code_path: c("text-text-code-path"), icon_inverse: c("icon-icon-inverse"),
-            icon_accent: c("icon-icon-accent"), icon_accent_hover: c("icon-icon-accent-hover"),
-            border_inverse: c("border-border-inverse"), border_focus: c("border-border-focus"),
+            icon_accent, icon_accent_hover,
+            border_inverse: c("border-border-inverse"), border_focus,
             contrast_hover: c("overlay-simple-overlay-contrast-hover"),
             contrast_pressed: c("overlay-simple-overlay-contrast-pressed"),
             success: state("success"), warning: state("warning"), danger: state("danger"), info: state("info"),
@@ -527,7 +540,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         bg_base: c("background-bg-base"), bg_deep: c("background-bg-deep"),
         layer1: c("background-bg-layer-01"), layer2, layer3: c("background-bg-layer-03"),
         contrast: c("background-bg-contrast"), text, muted: c("text-text-muted"),
-        faint: c("text-text-faint"), accent: c("text-text-accent"),
+        faint: c("text-text-faint"), accent: text_accent,
         icon: c("icon-icon-base"), icon_muted: c("icon-icon-muted"),
         icon_faint: c("icon-icon-faint"), icon_contrast: c("icon-icon-contrast"),
         border: c("border-border-base"), border_muted: c("border-border-muted"),
@@ -545,7 +558,7 @@ fn build(theme: usize, generation: u64, dark: bool, raised: bool, readable: bool
         interactive: c("icon-interactive-base"), search_bg: t.alpha(layer2, 0.6),
         // color-mix(in oklch, text-base 8%, transparent)
         inline_code_bg: t.alpha(text, 0.08),
-        selection: t.alpha(c("text-text-accent"), 0.3),
+        selection: t.alpha(text_accent, 0.3),
         field_selection: crate::field_selection::field_selection(dark, active_sel, (is_contrast(theme) || (raised && !cfg!(target_os = "macos"))).then(|| (bg_accent, c("text-text-contrast"))), |c, a| t.alpha(c, a)),
         timeline_selection: if dark { t.alpha(c("blue-400"), 0.25) } else { t.alpha(c("blue-1100"), 0.1) },
         cancelled: pick("state-fg-warning", "yellow-900"),
@@ -730,12 +743,12 @@ pub fn pal(dark: bool) -> Arc<Pal> {
     let raised = crate::themes::raised_contrast();
     let readable = crate::readability::active();
     let active_sel = crate::field_selection::capture(dark);
+    let generation = crate::themes::generation();
     if theme == 0 {
-        return PALS[dark as usize][srgb as usize][raised as usize][readable as usize].get_or_build(dark, active_sel, |sel| {
-            rune::theme::with_blend(srgb, || build(0, crate::themes::generation(), dark, raised, readable, sel))
+        return PALS[dark as usize][srgb as usize][raised as usize][readable as usize].get_or_build(generation, dark, active_sel, |sel| {
+            rune::theme::with_blend(srgb, || build(0, generation, dark, raised, readable, sel))
         });
     }
-    let generation = crate::themes::generation();
     let key = (theme, generation, dark, srgb, raised, readable, active_sel.key());
     cached_by_generation(&THEMED, key, generation, |k| k.1, || {
         rune::theme::with_blend(srgb, || build(theme, generation, dark, raised, readable, active_sel))
@@ -747,12 +760,6 @@ pub fn pal(dark: bool) -> Arc<Pal> {
 /// Cached per theme generation and released when themes reload or unload.
 pub fn kit(p: &Pal) -> Arc<Kit> {
     let srgb = rune::theme::blends_srgb();
-    if p.theme == 0 {
-        return Arc::clone(
-            DEFAULT_KITS[p.dark as usize][srgb as usize][p.readable as usize]
-                .get_or_init(|| Arc::new(kit_from(p))),
-        );
-    }
     let current = crate::themes::generation();
     if p.generation != current {
         return Arc::new(kit_from(p));
@@ -770,12 +777,9 @@ pub fn scroll_bar(p: &Pal) -> ScrollBarStyle {
 
 fn kit_from(p: &Pal) -> Kit {
     let mut k = rune_theme_opencode::kit(p.dark).clone();
-    // The kit's controls ring in the app's `border-focus` (`assets/theme.json`), the same as
-    // `crate::focus`, in the default theme too.
+    // Keep `rune_kit` controls aligned with Anvil Code's active palette tokens (and any live
+    // Secondary Accent override) across all themes including `theme == 0` (`oc-2`).
     k.c.border_focus = p.v2.border_focus;
-    if p.theme == 0 {
-        return k;
-    }
     let c = &mut k.c;
     (c.page, c.bg_base, c.bg_deep, c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.bg_deep, p.bg_base, p.bg_deep, p.layer1, p.layer2, p.layer3, p.q.layer4);
     (c.bg_contrast, c.bg_accent, c.bg_button_neutral, c.bg_icon_button_contrast) = (p.contrast, p.bg_accent, p.q.neutral, p.q.submit);

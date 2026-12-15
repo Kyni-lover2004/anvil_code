@@ -430,13 +430,36 @@ pub fn theme_from_pal(p: &Pal) -> TerminalTheme {
     };
     let fg = terminal::Rgb::from_rune(p.term_fg);
     let bg = terminal::Rgb::from_rune(p.bg_base);
+    let cursor = terminal::Rgb::from_rune(if p.dark { p.accent } else { p.text });
+    let ansi_base = if p.dark && p.theme == 0 {
+        [
+            terminal::Rgb::new(0x1c, 0x1c, 0x1c),
+            terminal::Rgb::new(0xee, 0x6b, 0x62),
+            terminal::Rgb::new(0x86, 0xd1, 0xb0),
+            terminal::Rgb::new(0xe6, 0xcf, 0x8b),
+            terminal::Rgb::new(0x7e, 0xb6, 0xf7),
+            terminal::Rgb::new(0xb4, 0xa2, 0xf6),
+            terminal::Rgb::new(0x76, 0xc7, 0xc0),
+            terminal::Rgb::new(0xd4, 0xd4, 0xd4),
+            terminal::Rgb::new(0x6e, 0x6e, 0x6e),
+            terminal::Rgb::new(0xf2, 0x90, 0x96),
+            terminal::Rgb::new(0xb7, 0xe4, 0xcf),
+            terminal::Rgb::new(0xf1, 0xe9, 0xb4),
+            terminal::Rgb::new(0xa2, 0xc8, 0xfc),
+            terminal::Rgb::new(0xc5, 0xb8, 0xf8),
+            terminal::Rgb::new(0x98, 0xdd, 0xd7),
+            terminal::Rgb::new(0xef, 0xef, 0xef),
+        ]
+    } else {
+        base.ansi_base
+    };
     TerminalTheme {
         dark: p.dark,
         fg,
         bg,
-        cursor: fg,
+        cursor,
         selection_alpha: if p.dark { 0.25 } else { 0.20 },
-        ansi_base: base.ansi_base,
+        ansi_base,
     }
 }
 

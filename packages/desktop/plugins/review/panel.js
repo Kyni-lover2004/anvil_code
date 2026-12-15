@@ -289,119 +289,141 @@ function arrow(env, view, key, icon, help, go, themeKey) {
     return ui.row(props, [ui.icon(icon, { size: 16, color: go ? "icon-base" : disabledArrowColor(env, themeKey) })]);
 }
 
-// Desktop's empty Review (`SessionReviewEmptyChangesV2`): the review icon, "No file changes yet"
-// and "Project changes will appear here", 160 above the foot.
-function emptyChanges(env) {
-    return ui.col(
-        { key: "review-empty", w: "full", grow: 1, align: "center", justify: "center", gap: 8, pad: 24, pb: 160 },
-        [
-            ui.icon("review", { size: 20, color: "icon-weak", mb: 8 }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.changes.title"), {
-                size: 13,
-                weight: "medium",
-                lineHeight: 16,
-                tracking: -0.04,
-                color: "text-base",
-                wrap: true,
-                textAlign: "center",
-            }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.changes.description"), {
-                size: 13,
+// Shared Alow nocturnal status card for empty / no-git / read-failed Review states.
+function reviewStateCard(key, iconName, title, desc, actions) {
+    const items = [
+        ui.box(
+            {
+                w: 38,
+                h: 38,
+                radius: 10,
+                center: true,
+                fill: "surface-2",
+                border: "border-weak",
+                borderWidth: 0.5,
+            },
+            [ui.icon(iconName, { size: 17, color: "text-interactive" })]
+        ),
+        ui.text(title, {
+            size: 13.5,
+            weight: "medium",
+            lineHeight: 18,
+            tracking: -0.02,
+            color: "text-chrome",
+            wrap: true,
+            textAlign: "center",
+        }),
+    ];
+    if (desc != null && desc !== "") {
+        items.push(
+            ui.text(desc, {
+                size: 12.5,
                 weight: "regular",
-                lineHeight: 20,
-                tracking: -0.04,
+                lineHeight: 18,
+                tracking: -0.02,
                 color: "text-muted",
-                maxW: 282,
+                maxW: 300,
                 wrap: true,
                 textAlign: "center",
-            }),
-        ]
-    );
-}
-
-// Before the changes load (`ReviewPanelEmpty`'s loading).
-function loading(env) {
-    return ui.col({ key: "review-loading", w: "full", grow: 1, px: 24, py: 16 }, [
-        ui.text(env.I18n.T("loadingChanges"), { size: 14, lineHeight: 20, color: "text-weak", wrap: true }),
-    ]);
-}
-
-// Beyond Desktop, which says "No file changes yet" when the read fails: what failed, why, and
-// Try again, where the empty view stands.
-function failed(env, view, doc, why) {
+            })
+        );
+    }
+    if (actions != null && actions.length > 0) {
+        items.push(ui.row({ gap: 8, pt: 4, align: "center" }, actions));
+    }
     return ui.col(
-        { key: "review-failed", w: "full", grow: 1, align: "center", justify: "center", gap: 8, pad: 24, pb: 160 },
+        { key, w: "full", grow: 1, align: "center", justify: "center", pad: 24, pb: 72 },
         [
-            ui.text(env.I18n.T("rune.review.readFailed"), {
-                size: 13,
-                weight: "medium",
-                lineHeight: 16,
-                tracking: -0.04,
-                color: "text-base",
-                wrap: true,
-                textAlign: "center",
-            }),
-            ui.text(why, {
-                size: 13,
-                weight: "regular",
-                lineHeight: 20,
-                tracking: -0.04,
-                color: "text-muted",
-                maxW: 360,
-                wrap: true,
-                textAlign: "center",
-                mb: 4,
-            }),
-            ui.row(
+            ui.col(
                 {
-                    key: "review-retry",
-                    h: 28,
-                    px: 10,
-                    radius: 6,
-                    center: true,
-                    role: "button",
-                    label: env.I18n.T("common.retry"),
-                    fill: "surface-2",
-                    hover: "surface-hover",
-                    press: "surface-press",
-                    hoverTransition: "instant",
-                    onPress: () => {
-                        doc.Retry();
-                    },
+                    w: "full",
+                    maxW: 360,
+                    pad: 22,
+                    gap: 10,
+                    align: "center",
+                    radius: 12,
+                    fill: "surface-1",
+                    border: "border-base",
+                    borderWidth: 0.5,
                 },
-                [ui.text(env.I18n.T("common.retry"), { size: 13, weight: "medium", lineHeight: 20, color: "text-base" })]
+                items
             ),
         ]
     );
 }
 
+function emptyChanges(env, doc) {
+    const refreshLbl = env.I18n.Locale().id.startsWith("ru") ? "Обновить" : "Refresh";
+    const refreshBtn = ui.row(
+        {
+            key: "review-empty-refresh",
+            h: 28,
+            px: 10,
+            radius: 6,
+            center: true,
+            role: "button",
+            label: refreshLbl,
+            fill: "surface-2",
+            border: "border-weak",
+            borderWidth: 0.5,
+            hover: "surface-hover",
+            press: "surface-press",
+            hoverTransition: "instant",
+            onPress: () => {
+                doc.Retry();
+            },
+        },
+        [ui.text(refreshLbl, { size: 12.5, weight: "medium", lineHeight: 16, color: "text-chrome" })]
+    );
+    return reviewStateCard(
+        "review-empty",
+        "review",
+        env.I18n.T("ui.sessionReviewV2.empty.changes.title"),
+        env.I18n.T("ui.sessionReviewV2.empty.changes.description"),
+        [ui.openInButton({ key: "review-open-in", path: "" }), refreshBtn]
+    );
+}
+
+// Before the changes load (`ReviewPanelEmpty`'s loading).
+function loading(env) {
+    return reviewStateCard("review-loading", "review", env.I18n.T("loadingChanges"), "", []);
+}
+
+// Beyond Desktop, which says "No file changes yet" when the read fails: what failed, why, and
+// Try again, where the empty view stands.
+function failed(env, view, doc, why) {
+    const retryBtn = ui.row(
+        {
+            key: "review-retry",
+            h: 28,
+            px: 12,
+            radius: 6,
+            center: true,
+            role: "button",
+            label: env.I18n.T("common.retry"),
+            fill: "surface-2",
+            border: "border-weak",
+            borderWidth: 0.5,
+            hover: "surface-hover",
+            press: "surface-press",
+            hoverTransition: "instant",
+            onPress: () => {
+                doc.Retry();
+            },
+        },
+        [ui.text(env.I18n.T("common.retry"), { size: 12.5, weight: "medium", lineHeight: 16, color: "text-chrome" })]
+    );
+    return reviewStateCard("review-failed", "review", env.I18n.T("rune.review.readFailed"), why, [retryBtn]);
+}
+
 // A folder outside version control (`SessionReviewEmptyNoGitV2`).
 function noGit(env) {
-    return ui.col(
-        { key: "review-no-git", w: "full", grow: 1, align: "center", justify: "center", gap: 16, pad: 24, pb: 160 },
-        [
-            ui.icon("file:.gitignore", { size: 20, color: "icon-weak" }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.noGit.title"), {
-                size: 13,
-                weight: "medium",
-                lineHeight: 16,
-                tracking: -0.04,
-                color: "text-base",
-                wrap: true,
-                textAlign: "center",
-            }),
-            ui.text(env.I18n.T("ui.sessionReviewV2.empty.noGit.description"), {
-                size: 13,
-                weight: "regular",
-                lineHeight: 20,
-                tracking: -0.04,
-                color: "text-muted",
-                maxW: 360,
-                wrap: true,
-                textAlign: "center",
-                mb: 4,
-            }),
-        ]
+    return reviewStateCard(
+        "review-no-git",
+        "file:.gitignore",
+        env.I18n.T("ui.sessionReviewV2.empty.noGit.title"),
+        env.I18n.T("ui.sessionReviewV2.empty.noGit.description"),
+        [ui.openInButton({ key: "review-open-in", path: "" })]
     );
 }
 
@@ -417,9 +439,13 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
     const headerEnd = [];
     if (totals.added + totals.removed > 0) {
         headerEnd.push(counts(totals.added, totals.removed));
-    }
-    if (totals.files === 0) {
-        headerEnd.push(ui.openInButton({ key: "review-open-in", path: "" }));
+    } else if (totals.files === 0) {
+        headerEnd.push(
+            ui.row(
+                { h: 20, px: 6, radius: 5, center: true, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+                [ui.text("0", { size: 11, lineHeight: 13, tabular: true, color: "text-faint", noWrap: true })]
+            )
+        );
     }
     const headerItems = [titleNode];
     if (headerEnd.length > 0) {
@@ -459,12 +485,23 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
             // `session-review-v2-sidebar-viewport` (`padding: 4px 8px 12px`) + `px-2 py-2 text-12-regular text-text-weak`
             // (`panel.tsx:448-462`; `.text-12-regular` resolves via `utilities.css:21-28` + `theme.css:8,16` to `--font-size-small: 13px`, `--line-height-large: 150%` = `19.5px`).
             function sidebarMessage(key, words, isStatus) {
-                const colProps = { key, w: "full", grow: 1, px: 16, pt: 12, pb: 20 };
+                const colProps = {
+                    key,
+                    w: "full",
+                    px: 12,
+                    py: 12,
+                    radius: 8,
+                    fill: "surface-1",
+                    border: "border-weak",
+                    borderWidth: 0.5,
+                };
                 if (isStatus) {
                     colProps.role = "status";
                 }
-                return ui.col(colProps, [
-                    ui.text(words, { size: 13, weight: "regular", lineHeight: 19.5, color: "text-weak", wrap: true }),
+                return ui.col({ w: "full", grow: 1, px: 8, pt: 6, pb: 16 }, [
+                    ui.col(colProps, [
+                        ui.text(words, { size: 12.5, weight: "regular", lineHeight: 18, color: "text-muted", wrap: true }),
+                    ]),
                 ]);
             }
             // Keep the loaded file tree during background refreshes and transient disconnects/errors,
@@ -502,7 +539,7 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
             return ui.col({ w: "full", grow: 1, minH: 0 }, [ui.fileTree(treeProps)]);
         }
     );
-    return ui.col({ w: "full", h: "full" }, [header, filter, list]);
+    return ui.col({ w: "full", h: "full", fill: "bg-weak" }, [header, filter, list]);
 }
 
 // The toolbar: with the sidebar shut its title, totals and the file's place; the file arrows;
@@ -529,14 +566,17 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, comp
                 if (order.length > 0) {
                     const displayIndex = index === -1 ? 1 : index + 1;
                     meta.push(
-                        ui.text(`${displayIndex}/${order.length}`, {
-                            size: 11,
-                            lineHeight: 13,
-                            tracking: 0.05,
-                            tabular: true,
-                            color: "text-faint",
-                            noWrap: true,
-                        })
+                        ui.row(
+                            { h: 20, px: 6, radius: 5, center: true, fill: "surface-1", border: "border-weak", borderWidth: 0.5 },
+                            [ui.text(`${displayIndex}/${order.length}`, {
+                                size: 11,
+                                lineHeight: 13,
+                                tracking: 0.05,
+                                tabular: true,
+                                color: "text-muted",
+                                noWrap: true,
+                            })]
+                        )
                     );
                 }
                 start.push(
@@ -642,7 +682,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, comp
                         pr: shutEnd ? 46 : (compact ? 8 : 12),
                         gap: compact ? 4 : 8,
                         align: "center",
-                        fill: "bg-base",
+                        fill: "bg-weak",
                         clip: true,
                     },
                     [
@@ -679,7 +719,7 @@ panel.wide = function (env, view, props) {
     } else if (status === "no-vcs") {
         main.push(noGit(env));
     } else if (!hasRows) {
-        main.push(emptyChanges(env));
+        main.push(emptyChanges(env, doc));
     } else {
         const diffProps = {
             diff: doc,
@@ -695,7 +735,7 @@ panel.wide = function (env, view, props) {
     const maxW = Math.min(480, Math.max(200, props.width * 0.6));
     return ui.panelSidebar({ id: "review", maxWidth: maxW }, [
         bar.opened ? sidebar(env, view, sid, doc, cur.marks, active, cur.treeVersion, bar.side, compact) : ui.col({}, []),
-        ui.col({ w: "full", h: "full" }, main),
+        ui.col({ w: "full", h: "full", fill: "bg-base" }, main),
     ]);
 };
 

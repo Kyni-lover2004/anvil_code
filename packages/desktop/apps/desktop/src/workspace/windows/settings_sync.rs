@@ -101,6 +101,15 @@ impl App {
         if prev.theme != self.settings.theme {
             crate::themes::set_active(&self.settings.theme);
         }
+        if prev.folder_color != self.settings.folder_color {
+            crate::themes::set_folder_color(&self.settings.folder_color);
+        }
+        if prev.accent_color != self.settings.accent_color {
+            crate::themes::set_accent_color(&self.settings.accent_color);
+        }
+        if prev.agent_flags != self.settings.agent_flags {
+            self.settings.agent_flags.sync_active();
+        }
         crate::appearance::fonts::ensure_for_settings(&self.settings, Some(tx));
         let next_fonts = crate::settings::families(&self.settings);
         if crate::settings::families(prev) != next_fonts {

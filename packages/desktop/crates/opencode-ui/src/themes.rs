@@ -458,6 +458,22 @@ pub fn set_active(id: &str) {
     }
 }
 
+/// Applies the user's selected folder icon tint (`spec`: preset id or `#RRGGBB` hex).
+pub fn set_folder_color(spec: &str) {
+    if crate::anvil_colors::set_folder_color(spec) {
+        GENERATION.fetch_add(1, Ordering::Release);
+        crate::palette::prune_stale();
+    }
+}
+
+/// Applies the user's selected secondary/accent color (`spec`: `"default"`, preset id, or `#RRGGBB`).
+pub fn set_accent_color(spec: &str) {
+    if crate::anvil_colors::set_accent_color(spec) {
+        GENERATION.fetch_add(1, Ordering::Release);
+        crate::palette::prune_stale();
+    }
+}
+
 thread_local! {
     static RAISED: Cell<bool> = const { Cell::new(false) };
 }
@@ -651,7 +667,7 @@ pub fn estimated_bytes() -> usize {
 }
 
 fn palette_cache_bytes() -> usize {
-    use crate::palette::{DEFAULT_KITS, KITS, KitKey, PALS, Pal, PalKey, THEMED, THEMES, ThemeKey};
+    use crate::palette::{KITS, KitKey, PALS, Pal, PalKey, THEMED, THEMES, ThemeKey};
     use rune::Theme;
     use rune_kit::Kit;
 
@@ -662,16 +678,7 @@ fn palette_cache_bytes() -> usize {
         .flatten()
         .filter(|s| s.is_populated())
         .count()
-        .saturating_mul(size_of::<Pal>())
-        .saturating_add(
-            DEFAULT_KITS
-                .iter()
-                .flatten()
-                .flatten()
-                .filter(|s| s.get().is_some())
-                .count()
-                .saturating_mul(size_of::<Kit>()),
-        );
+        .saturating_mul(size_of::<Pal>());
     if let Some(lock) = THEMED.get() {
         let m = lock.lock().unwrap_or_else(|e| e.into_inner());
         total = total

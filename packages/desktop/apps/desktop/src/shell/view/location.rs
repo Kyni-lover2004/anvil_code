@@ -31,7 +31,7 @@ pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>,
         None => name.to_owned(),
     };
     let _ = project;
-    let folder_ink = if p.dark { rune::color::hex("#d4829c").unwrap_or(p.icon_muted) } else { p.icon_muted };
+    let folder_ink = opencode_ui::anvil_colors::folder_ink(p);
     let mut t = row()
         .key(TRIGGER)
         .role("button")

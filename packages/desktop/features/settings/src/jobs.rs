@@ -116,6 +116,9 @@ pub enum SettingsRequest {
         value: String,
         previous: String,
     },
+    SetExperimentalFlags {
+        body: Value,
+    },
     LoadSecrets {
         server: ServerKey,
     },
@@ -250,6 +253,9 @@ pub enum SettingsReply {
         key: ServerKey,
         agent_id: String,
         previous: String,
+        failed: Option<WireError>,
+    },
+    ExperimentalFlagsSaved {
         failed: Option<WireError>,
     },
     SecretsLoaded {
@@ -464,6 +470,10 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
             let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
             SettingsReply::AgentModelSaved { key, agent_id, previous, failed }
         }
+        SettingsRequest::SetExperimentalFlags { body } => {
+            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
+            SettingsReply::ExperimentalFlagsSaved { failed }
+        }
         SettingsRequest::LoadSecrets { server } => {
             let result = srv.list_secrets(None, None).map_err(|e| format_wire_error(&e));
             SettingsReply::SecretsLoaded { server, result }
@@ -665,6 +675,11 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             if let Some(e) = failed {
                 tx.instant();
                 host.settings_pages_mut().roles.set_model(key, &agent_id, previous);
+                host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+            }
+        }
+        SettingsReply::ExperimentalFlagsSaved { failed } => {
+            if let Some(e) = failed {
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             }
         }

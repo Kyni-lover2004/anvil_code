@@ -267,7 +267,17 @@ pub(crate) fn latest() -> Result<Release, Fault> {
     if !trust.allows_url(source) {
         return Err(Fault::Untrusted(Distrust::Rule));
     }
-    let (final_url, bytes) = fetch_small(source, Duration::from_secs(15), &trust)?;
+    const LATEST_RELEASE_SOURCE: &str = "https://opencode.ai/update/api/latest/browser-engine/opencode";
+    const DEV_UPDATE_FALLBACK: &str = "https://opencode.ai/update/api/dev/browser-engine/opencode";
+    let (final_url, bytes) = match fetch_small(source, Duration::from_secs(15), &trust) {
+        Ok(res) => res,
+        Err(Fault::Server { status: 404, .. } | Fault::NotPublished)
+            if source == LATEST_RELEASE_SOURCE && trust.allows_url(DEV_UPDATE_FALLBACK) =>
+        {
+            fetch_small(DEV_UPDATE_FALLBACK, Duration::from_secs(15), &trust)?
+        }
+        Err(err) => return Err(err),
+    };
     let index: Value = serde_json::from_slice(&bytes)
         .map_err(|_| Fault::Unexpected { host: Fault::host(&final_url) })?;
     match parse_envelope(&index).ok_or(Fault::NotPublished)? {

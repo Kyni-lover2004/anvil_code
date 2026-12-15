@@ -49,9 +49,9 @@ pub const SCREEN_KEY: &str = "terminal-rows";
 
 /// Desktop's panel strip (`--tabs-bar-height`).
 pub const BAR_H: f32 = 48.0;
-/// The terminal's inset in Desktop's panel (`px-[14px] py-3`).
-pub const PAD_X: f32 = 14.0;
-pub const PAD_Y: f32 = 12.0;
+/// The terminal's inset inside Anvil Code's nocturnal panel (`px-4 py-3.5`).
+pub const PAD_X: f32 = 16.0;
+pub const PAD_Y: f32 = 14.0;
 pub(super) const SCROLLBAR_W: f32 = 8.0;
 
 /// Desktop's `terminal` icon (`packages/ui/src/icons/catalog.ts:76-78`): 16x16 prompt in a box.

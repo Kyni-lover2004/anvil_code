@@ -4,6 +4,8 @@
 set -euo pipefail
 
 DESKTOP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+REPO_DIR="$(cd "$DESKTOP_DIR/../.." && pwd)"
+CLI_VERSION="${ANVIL_CLI_VERSION:-2.5.1-anvil.1}"
 APP_DIR="${ANVIL_APP_DIR:-$(cd "$DESKTOP_DIR/../../.." && pwd)/Anvil Code.app}"
 PROFILE="${ANVIL_CARGO_PROFILE:-release-thin}"
 GHOSTTY_LIB="${GHOSTTY_VT_LIB:-/Users/egor/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"
@@ -16,6 +18,10 @@ export OPENCODE_RUNE_BUNDLE_ID="${OPENCODE_RUNE_BUNDLE_ID:-com.anvilcode.desktop
 export OPENCODE_RUNE_WINDOW_TITLE="${OPENCODE_RUNE_WINDOW_TITLE:-Anvil Code}"
 export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
 
+cd "$REPO_DIR/packages/cli"
+OPENCODE_CHANNEL="${OPENCODE_RUNE_BUILD_CHANNEL:-stable}" OPENCODE_VERSION="$CLI_VERSION" bun run script/build.ts --single --skip-install --skip-web-ui --skip-ripgrep
+CLI_BIN="$REPO_DIR/packages/cli/dist/cli-darwin-$(uname -m | sed 's/aarch64/arm64/;s/x86_64/x64/')/bin/opencode"
+
 cd "$DESKTOP_DIR"
 cargo build --offline --profile "$PROFILE" -p opencode-desktop --no-default-features --features "knobs,office"
 
@@ -23,6 +29,11 @@ BIN_DIR="$DESKTOP_DIR/target/$PROFILE"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_DIR/opencode-desktop" "$APP_DIR/Contents/MacOS/opencode-desktop"
 cp "$ICON_SRC" "$APP_DIR/Contents/Resources/icon.icns"
+if [[ -f "$CLI_BIN" ]]; then
+  cp "$CLI_BIN" "$APP_DIR/Contents/Resources/opencode-cli"
+  chmod 755 "$APP_DIR/Contents/Resources/opencode-cli"
+  printf '%s\n' "$CLI_VERSION" > "$APP_DIR/Contents/Resources/opencode-cli.version"
+fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

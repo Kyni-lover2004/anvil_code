@@ -53,7 +53,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                 const st = palette.cat(pal, b.id);
                 const ratio = suppressed ? 0 : Math.max(0, Math.min(1, b.displayTok / Math.max(1, denom)));
                 const fw = Math.round(ratio * barW);
-                const rowCorners = isFirstRow && isLastRow ? [5.5, 5.5, 5.5, 5.5] : isFirstRow ? [5.5, 5.5, 0, 0] : isLastRow ? [0, 0, 5.5, 5.5] : undefined;
+                const rowCorners = isFirstRow && isLastRow ? [7.5, 7.5, 7.5, 7.5] : isFirstRow ? [7.5, 7.5, 0, 0] : isLastRow ? [0, 0, 7.5, 7.5] : undefined;
                 const dimAlpha = dimKind === 2 ? 0.70 : dimKind === 1 ? 0.54 : 1;
                 const trackFill = dimKind === 2 ? pal.trackDimHoverHex : dimKind === 1 ? pal.trackDimSelHex : "surface-3";
 
@@ -75,7 +75,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                         w: "full",
                         h: 28,
                         corners: rowCorners,
-                        fill: isSel || isSelGroup ? "surface-1" : isFocus ? "surface-hover" : undefined,
+                        fill: isSel || isSelGroup ? "surface-2" : isFocus ? "surface-hover" : undefined,
                         hover: canOpen ? "surface-hover" : undefined,
                         press: canOpen ? "surface-press" : undefined,
                         hoverTransition: 0.18,
@@ -107,7 +107,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                                 !suppressed && ui.box(
                                     { w: barW, h: 3, radius: 1.5, fill: trackFill, shrink: false },
                                     fw > 0
-                                        ? [ui.box({ w: Math.min(barW, Math.max(2, fw)), h: 3, radius: 1.5, fill: isFocus ? "surface-inverse" : st.dotHex, opacity: dimAlpha })]
+                                        ? [ui.box({ w: Math.min(barW, Math.max(2, fw)), h: 3, radius: 1.5, fill: isFocus ? "text-interactive" : st.barHex, opacity: dimAlpha })]
                                         : []
                                 ),
                                 rText(analyze.fmtTok(snap.measured > 0 && !suppressed ? b.displayTok : b.estTok), 42, { ...LINE_MED, tabular: true, color: "text-chrome", opacity: dimAlpha, noWrap: true }),
@@ -215,8 +215,8 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
                         px: 12,
                         gap: 8,
                         align: "center",
-                        corners: otherCorners,
-                        fill: isSel ? "surface-1" : isHov ? "surface-hover" : undefined,
+                        corners: !hasMediaRow ? [0, 0, 7.5, 7.5] : undefined,
+                        fill: isSel ? "surface-2" : isHov ? "surface-hover" : undefined,
                         hover: "surface-hover",
                         press: "surface-press",
                         hoverTransition: 0.18,
@@ -243,7 +243,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
             rows.push(
                 view.Memo("ctx-ul-other-x", `${pal.key}:${hasMediaRow ? 1 : 0}`, () => {
                     const note = "Includes tokenizer variance, unpersisted request-time additions (tool schemas or ephemeral plugin context hooks), and any unmeasured media.";
-                    return ui.col({ key: "ul-other-x", w: "full", minW: 0, pl: 33, pr: 12, py: 7, fill: "surface-1", corners: !hasMediaRow ? [0, 0, 5.5, 5.5] : undefined }, [
+                    return ui.col({ key: "ul-other-x", w: "full", minW: 0, pl: 33, pr: 12, py: 7, fill: "surface-2", corners: !hasMediaRow ? [0, 0, 7.5, 7.5] : undefined }, [
                         ui.text(note, { ...MICRO, color: "text-faint", wrap: true, w: "full", minW: 0, shrink: true }),
                     ]);
                 })
@@ -269,7 +269,7 @@ function buildLedgerCard(env, view, pal, snap, derived, buckets, innerW, include
     }
 
     return ui.col(
-        { w: "full", radius: 6, fill: "bg-base", border: "border-base", borderWidth: 0.5, pad: 0.5 },
+        { w: "full", radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5, pad: 0.5 },
         rows
     );
 }

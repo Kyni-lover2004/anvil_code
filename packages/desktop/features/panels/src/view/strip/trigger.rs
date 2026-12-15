@@ -21,7 +21,8 @@ use super::{CLOSE_END, INSTANT, TAB_SMALL, TAB_UI, on_open_tab_menu, safe_id};
 const FILE_TAB_UI: TextStyle = TextStyle::new(13.0, 530.0).lh(21.0).features("\"tnum\"");
 
 fn tab_pill_shell(p: &Pal, key: String, width: f32, pl: f32, pr: f32, active: bool) -> El {
-    row()
+    let active_fill = if p.dark { p.layer1 } else { p.layer2 };
+    let mut el = row()
         .key(key)
         .role("tab")
         .h(28.0)
@@ -30,12 +31,16 @@ fn tab_pill_shell(p: &Pal, key: String, width: f32, pl: f32, pr: f32, active: bo
         .pr(pr)
         .gap(6.0)
         .center_y()
-        .radius(6.0)
+        .radius(7.0)
         .focus_inset(p)
         .hover_group()
-        .fill(if active { p.layer2 } else { Color::TRANSPARENT })
-        .hover(if active { p.layer2 } else { p.hover })
-        .hover_motion(INSTANT, INSTANT)
+        .fill(if active { active_fill } else { Color::TRANSPARENT })
+        .hover(if active { active_fill } else { p.hover })
+        .hover_motion(INSTANT, INSTANT);
+    if active {
+        el = el.box_shadow(Pal::ring_in(p.border_muted));
+    }
+    el
 }
 
 pub(super) fn new_tab_trigger<H: PanelsHost + 'static>(

@@ -57,9 +57,9 @@ pub(crate) fn dot_backdrop(p: &Pal) -> El {
 /// Top project header row (`📁 <project>` + Settings gear).
 pub(crate) fn project_header(s: &App, p: &Pal, name: &str) -> El {
     let _ = s;
-    let badge_bg = if p.dark { hex("#231a1f", p.hover) } else { p.hover };
-    let badge_border = if p.dark { hex("#34242c", p.border) } else { p.border };
-    let folder_ink = if p.dark { hex("#d4829c", p.icon_muted) } else { p.icon_muted };
+    let folder_ink = opencode_ui::anvil_colors::folder_ink(p);
+    let badge_bg = if p.dark { folder_ink.mix(p.bg_base, 0.88) } else { p.hover };
+    let badge_border = if p.dark { folder_ink.mix(p.bg_base, 0.78) } else { p.border };
 
     let project_btn = row()
         .key("alow-landing-project")

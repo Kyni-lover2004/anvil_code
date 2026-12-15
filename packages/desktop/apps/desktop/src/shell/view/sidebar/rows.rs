@@ -141,7 +141,7 @@ pub(super) enum Lead<'a> {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn group_header(s: &App, p: &Pal, key: &str, label: String, lead: Lead, section: bool, first: bool, collapsed: bool, open: usize, new_session: Option<(String, opencode_kit::servers::ServerKey)>, project_menu: Option<(String, opencode_kit::servers::ServerKey)>) -> El {
     let toggle_key = key.to_owned();
-    let folder_ink = if p.dark { rune::color::hex("#d4829c").unwrap_or(p.icon_muted) } else { p.icon_muted };
+    let folder_ink = opencode_ui::anvil_colors::folder_ink(p);
     let glyph = match lead {
         Lead::Project(_) => icon(&ic::FOLDER, 14.0).color(folder_ink),
         Lead::Server => icon(&ic::SERVER, 14.0).color(p.icon_muted),

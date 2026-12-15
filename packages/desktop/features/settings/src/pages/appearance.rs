@@ -296,6 +296,8 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
                 true,
             ),
         ),
+        super::appearance_colors::folder_color_row(s, p),
+        super::appearance_colors::accent_color_row(s, p),
         (
             "settings-ui-font",
             setting(

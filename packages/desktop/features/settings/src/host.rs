@@ -130,6 +130,22 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         self.settings_mut().theme = resolved;
         crate::persist_settings_diff(self.persists(), &before, self.settings());
     }
+    fn set_folder_color(&mut self, spec: &str, tx: &mut Tx) {
+        tx.instant();
+        let normalized = opencode_ui::anvil_colors::normalize_folder_spec(spec);
+        opencode_ui::themes::set_folder_color(&normalized);
+        let before = self.settings().to_json();
+        self.settings_mut().folder_color = normalized;
+        crate::persist_settings_diff(self.persists(), &before, self.settings());
+    }
+    fn set_accent_color(&mut self, spec: &str, tx: &mut Tx) {
+        tx.instant();
+        let normalized = opencode_ui::anvil_colors::normalize_accent_spec(spec);
+        opencode_ui::themes::set_accent_color(&normalized);
+        let before = self.settings().to_json();
+        self.settings_mut().accent_color = normalized;
+        crate::persist_settings_diff(self.persists(), &before, self.settings());
+    }
     fn set_ui_font(&mut self, index: usize, custom_name: &str, tx: &mut Tx) {
         tx.instant();
         let before = self.settings().to_json();

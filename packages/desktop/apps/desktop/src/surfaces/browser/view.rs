@@ -74,7 +74,20 @@ pub fn surface(s: &App, p: &Pal, tab_id: u64, scale: f32) -> Option<El> {
                 .child(row().gap(8.0).center_y().child(dl_btn).children(open_external_btn(s, p, tab_id)))
         }
         EngineStatus::Failed(failure) => {
-            let ext_btn = open_external_btn(s, p, tab_id);
+            let ru = opencode_i18n::locale().id().starts_with("ru");
+            let ext_btn = open_external_btn(s, p, tab_id).or_else(|| {
+                let lbl = if ru { "Открыть localhost:3000" } else { "Open localhost:3000" };
+                Some(
+                    crate::widgets::button(lbl, ButtonVariant::Neutral)
+                        .on_press(|s: &mut App, tx: &mut Tx| {
+                            let _ = s;
+                            crate::open_in::open_external(tx, "http://localhost:3000");
+                        })
+                        .build(&kit(p))
+                        .key("browser-open-localhost-btn")
+                        .focus_default(p),
+                )
+            });
             let retry_btn = failure.fault.retryable().then(|| {
                 crate::widgets::button(opencode_i18n::t!("rune.home.noServer.retryShort"), ButtonVariant::Neutral)
                     .on_press(|s: &mut App| s.start_browser_install())
@@ -86,17 +99,54 @@ pub fn surface(s: &App, p: &Pal, tab_id: u64, scale: f32) -> Option<El> {
             let actions = (retry_btn.is_some() || ext_btn.is_some())
                 .then(|| row().gap(8.0).center_y().children(retry_btn).children(ext_btn));
             let url = (failure.fault == Fault::NotPublished).then(|| requested_url(s, p, tab_id)).flatten();
+            let detail = match &failure.fault {
+                Fault::Server { status, .. } => {
+                    if ru {
+                        format!("Удалённый CDN браузерного движка ответил HTTP {status}. Сайты и превью можно открывать в системном браузере или собрать локальный CEF-движок.")
+                    } else {
+                        format!("Remote browser engine CDN returned HTTP {status}. You can open links in your system browser or build the local CEF engine.")
+                    }
+                }
+                _ => fault_text(&failure.fault),
+            };
+            let title = if ru { "Встроенный браузер недоступен" } else { "Embedded browser unavailable" };
+            let badge_fill = if p.dark { rune::color::hex("#171717").unwrap_or(p.layer1) } else { p.layer1 };
+            let card = col()
+                .key("browser-download-failed-card")
+                .w_full()
+                .max_w(380.0)
+                .padding(22.0)
+                .gap(12.0)
+                .items_center()
+                .radius(12.0)
+                .fill(badge_fill)
+                .border(1.0, p.border)
+                .child(
+                    el().size(36.0, 36.0)
+                        .radius(9.0)
+                        .center()
+                        .fill(p.layer2)
+                        .border(0.5, p.border)
+                        .child(icon(&ic::GLOBE, 17.0).color(p.accent)),
+                )
+                .child(text(title).font(UI_MED).color(p.text).align(rune::Align::Center))
+                .child(text(detail).font(UI_SMALL).color(p.muted).wrap().align(rune::Align::Center).max_w(330.0))
+                .children(url)
+                .children(actions)
+                .child(
+                    text("apps/browser-engine/scripts/install-local.sh")
+                        .font(rune::TextStyle::new(11.0, 440.0).mono().lh(15.0))
+                        .color(p.faint)
+                        .align(rune::Align::Center),
+                );
             col()
                 .key("browser-download-failed")
                 .grow(1.0)
                 .w_full()
+                .fill(p.bg_base)
                 .center()
-                .padding(28.0)
-                .gap(14.0)
-                .child(icon(&ic::WARNING, 20.0).color(p.icon_muted))
-                .child(text(fault_text(&failure.fault)).font(UI_SMALL).color(p.muted).wrap().align(rune::Align::Center).max_w(320.0))
-                .children(url)
-                .children(actions)
+                .padding(24.0)
+                .child(card)
         }
         EngineStatus::Unchecked | EngineStatus::Installed | EngineStatus::Connecting | EngineStatus::Ready => {
             let tab = s.workspace_panes.browser.host.tab(tab_id)?;

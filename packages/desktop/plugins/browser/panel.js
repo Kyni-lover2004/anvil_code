@@ -300,7 +300,7 @@ function field(env, view, tab, bar, zoom, fieldWidth) {
         pl: site ? 4 : 8,
         pr: zoomed ? 4 : 8,
         gap: (site || editingPage) ? 8 : 6,
-        radius: 6,
+        radius: 8,
         align: "center",
         fill: "surface-1",
         hoverTransition: "instant",
@@ -312,6 +312,8 @@ function field(env, view, tab, bar, zoom, fieldWidth) {
         rowProps.border = "border-focus";
         rowProps.borderWidth = 1;
     } else {
+        rowProps.border = "border-weak";
+        rowProps.borderWidth = 0.5;
         rowProps.hover = "surface-2";
     }
     return ui.row(rowProps, items);
@@ -701,7 +703,9 @@ function suggestions(env, view, tab, state, fieldBaseW) {
         w: fieldW + 16,
         pad: 8,
         radius: 12,
-        fill: "bg-base",
+        fill: "surface-1",
+        border: "border-base",
+        borderWidth: 0.5,
         shadow: "floating",
     }, rows);
 }
@@ -947,7 +951,7 @@ panel.newTabBar = function (env, view, width, onEdit, onFocus, onGo, onForget) {
         pl: 8,
         pr: 8,
         gap: 6,
-        radius: 6,
+        radius: 8,
         align: "center",
         fill: "surface-1",
         hoverTransition: "instant",
@@ -963,12 +967,14 @@ panel.newTabBar = function (env, view, width, onEdit, onFocus, onGo, onForget) {
         addrProps.border = "border-focus";
         addrProps.borderWidth = 1;
     } else {
+        addrProps.border = "border-weak";
+        addrProps.borderWidth = 0.5;
         addrProps.hover = "surface-2";
     }
     const addrField = ui.row(addrProps, fieldItems);
     const noop = () => {};
     const children = [
-        ui.row({ key: "browser-bar", w: "full", h: 43, pt: 1, px: 12, gap: 8, align: "center", fill: "bg-base" }, [
+        ui.row({ key: "browser-bar", w: "full", h: 43, pt: 1, px: 12, gap: 8, align: "center", fill: "bg-weak" }, [
             ui.row({ align: "center", gap: 4 }, [
                 large(view, "browser-back", "outline-arrow-left", env.I18n.T("common.goBack"), false, noop),
                 large(view, "browser-forward", "outline-arrow-right", env.I18n.T("common.goForward"), false, noop),
@@ -1007,7 +1013,9 @@ panel.newTabBar = function (env, view, width, onEdit, onFocus, onGo, onForget) {
             w: fieldW + 16,
             pad: 8,
             radius: 12,
-            fill: "bg-base",
+            fill: "surface-1",
+            border: "border-base",
+            borderWidth: 0.5,
             shadow: "floating",
         }, sRows));
     }

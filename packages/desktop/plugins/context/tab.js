@@ -361,7 +361,7 @@ function panel(env, view, props) {
                             grow: seg.value,
                             h: 4,
                             radius: 1,
-                            fill: seg.cat === "unattributed" ? "surface-3" : hi ? "surface-inverse" : palette.cat(pal, seg.cat).dotHex,
+                            fill: seg.cat === "unattributed" ? "surface-3" : hi ? "text-interactive" : palette.cat(pal, seg.cat).barHex,
                             opacity: dim ? (railMode === 2 ? 0.36 : 0.28) : hi ? 1 : 0.92,
                         })
                     );
@@ -404,7 +404,7 @@ function panel(env, view, props) {
         // 2. LOADING / ERROR / EMPTY / CONTENT
         const body = [];
         const statusCard = (key, py, gap, children) => ui.col(
-            { key, w: "full", py, px: 16, center: true, gap, radius: 6, fill: "bg-base", border: "border-base", borderWidth: 0.5 },
+            { key, w: "full", py, px: 16, center: true, gap, radius: 8, fill: "surface-1", border: "border-base", borderWidth: 0.5 },
             children
         );
         if (snap.source === "loading") {

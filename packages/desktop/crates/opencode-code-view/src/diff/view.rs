@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use opencode_ui::palette::{Pal, kit};
 use opencode_ui::style::{INSTANT, UI};
-use rune::{Color, Drag, El, Icon, Key, Phase, SelectedText, TextStyle, Tx, col, el, icon, memo, rich, row, text};
+use rune::{Drag, El, Icon, Key, Phase, SelectedText, TextStyle, Tx, col, el, icon, memo, rich, row, text};
 use rune_kit::diff::{
     DiffHighlightProvider, DiffLabel, DiffLook, DiffMode, DiffRowKind, DiffRowMeta, DiffSelectEvent,
     DiffSelectPhase, DiffView, EXPAND_STEP, Expand, FileDiff, FileStatus, FoldRow, LineKind,
@@ -44,7 +44,7 @@ pub fn default_file_header(p: &Pal, path: &str, status: FileStatus, adds: usize,
     let counts = row().key("counts").gap(8.0).center_y()
         .children((adds + dels > 0).then(|| text(format!("+{adds}")).dir(rune::Direction::Ltr).key("adds").font(COUNT_TY).color(p.success)))
         .children((adds + dels > 0).then(|| text(format!("-{dels}")).dir(rune::Direction::Ltr).key("dels").font(COUNT_TY).color(p.danger)));
-    row().key("file-header").w_full().px(16.0).py(8.0).gap(8.0).center_y().fill(p.bg_base)
+    row().key("file-header").w_full().px(16.0).py(8.0).gap(8.0).center_y().fill(p.layer1)
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border).border_layout().child(title).child(counts)
 }
 
@@ -218,10 +218,10 @@ fn extract_selection(doc: &DiffDocState, change: &rune::SelectionChange) -> Opti
 fn diff_look(p: &Pal, k: &rune_kit::Kit) -> DiffLook {
     let d = &p.diff;
     DiffLook::from_kit(k).bg(p.code_bg).text(p.syntax.parameter).muted(p.muted).faint(p.faint)
-        .border(p.border).header(p.bg_base).hover(d.hover)
+        .border(p.border).header(p.layer1).hover(d.hover)
         .added(d.add_row, d.add_row, d.add_word).added_bar(d.add_bar).added_number(d.add_bar).added_count(p.success)
         .removed(d.del_row, d.del_row, d.del_word).removed_bar(d.del_bar).removed_number(d.del_bar).removed_count(p.danger)
-        .separator(d.separator).empty(d.empty).selected(d.selected, d.selected).selection(p.timeline_selection).accent(p.interactive, Color::WHITE)
+        .separator(d.separator).empty(d.empty).selected(d.selected, d.selected).selection(p.timeline_selection).accent(p.accent, p.q.contrast_text)
 }
 
 fn diff_label(label: DiffLabel<'_>) -> Option<String> {
