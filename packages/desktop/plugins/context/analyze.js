@@ -5,7 +5,7 @@
 //
 // Pure HTTP client: when an older server returns 404/501, shows an upgrade prompt.
 
-const UPGRADE_SERVER_ERR = "Context breakdown requires a newer OpenCode server. Upgrade your server and retry.";
+const UPGRADE_SERVER_ERR = "Context breakdown requires a newer Anvil Code server. Upgrade your server and retry.";
 const CATS = ["compaction", "codemode", "files", "shell", "agents", "media", "skills", "agents_global", "agents_local", "mcp", "cm_catalog", "baseline", "reasoning", "chat", "notices"];
 const CAT_SET = new Set(CATS);
 const MAX_TEXT = 120000;
