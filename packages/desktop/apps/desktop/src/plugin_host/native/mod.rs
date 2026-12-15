@@ -11,6 +11,7 @@
 
 pub mod app_control;
 pub mod browser;
+pub mod computer_use;
 pub mod custom_diff;
 pub mod diff;
 pub mod embeds;

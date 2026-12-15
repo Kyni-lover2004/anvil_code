@@ -33,6 +33,7 @@ fn catalog() -> Arc<[McpTool]> {
     }
     let plugin = crate::plugin_host::mcp_tools();
     let mut tools = crate::plugin_host::native::app_control::tools();
+    tools.extend(crate::plugin_host::native::computer_use::tools());
     tools.reserve(plugin.len());
     tools.extend(plugin.iter().cloned());
     let built: Arc<[McpTool]> = Arc::from(tools);
@@ -347,6 +348,7 @@ impl RuneMcpHost for App {
         }
         // The host's own tools answer before any plugin's, woken or not.
         let call = crate::plugin_host::native::app_control::call(self, call, tx)?;
+        let call = crate::plugin_host::native::computer_use::call(call)?;
         crate::plugin_host::mcp_call(self, session_id, call, tx)
     }
 

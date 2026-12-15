@@ -14,9 +14,17 @@ const ACTIONABLE = new Set([
     "textbox",
     "searchbox",
     "combobox",
+    "listbox",
     "checkbox",
     "radio",
     "option",
+    "tab",
+    "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
+    "switch",
+    "slider",
+    "spinbutton",
 ]);
 
 function truncate(s) {
@@ -365,12 +373,13 @@ mcp.create = function (ctx, Browser, Layout) {
         refs.set(tab.Id, mine);
         const lines = [];
         const nodes = typeof tree === "object" && tree !== null && Array.isArray(tree.nodes) ? tree.nodes : [];
-        const limit = Math.min(nodes.length, 300);
+        const limit = Math.min(nodes.length, 450);
         for (let n = 0; n < limit; n++) {
             const node = nodes[n];
             if (node.ignored !== true) {
                 const role = typeof node.role === "object" && node.role !== null && typeof node.role.value === "string" ? node.role.value : "node";
                 const name = typeof node.name === "object" && node.name !== null && typeof node.name.value === "string" ? node.name.value.trim() : "";
+                const value = typeof node.value === "object" && node.value !== null && node.value.value != null ? String(node.value.value).trim() : "";
                 const actionable = ACTIONABLE.has(role);
                 let prefix = "";
                 if (actionable && typeof node.backendDOMNodeId === "number") {
@@ -379,8 +388,22 @@ mcp.create = function (ctx, Browser, Layout) {
                     mine.set(ref, node.backendDOMNodeId);
                     prefix = `${ref} `;
                 }
-                if (actionable || name !== "") {
-                    lines.push(`${prefix}[${role}] ${quote(name)}`);
+                if (actionable || name !== "" || value !== "") {
+                    let suffix = "";
+                    if (value !== "" && value !== name) {
+                        suffix += ` value=${quote(value.slice(0, 120))}`;
+                    }
+                    if (Array.isArray(node.properties)) {
+                        for (let p = 0; p < node.properties.length; p++) {
+                            const prop = node.properties[p];
+                            if (prop && prop.name === "checked" && prop.value && prop.value.value != null) {
+                                suffix += ` checked=${String(prop.value.value)}`;
+                            } else if (prop && prop.name === "disabled" && prop.value && prop.value.value === true) {
+                                suffix += " disabled";
+                            }
+                        }
+                    }
+                    lines.push(`${prefix}[${role}] ${quote(name)}${suffix}`);
                 }
             }
         }
@@ -491,6 +514,259 @@ mcp.create = function (ctx, Browser, Layout) {
             }
         }
         return { tabID: id(tab), result: compact(result) };
+    });
+
+    function requirePolicy() {
+        if (!Browser.Engine().policy) {
+            throw new Error("This browser tool requires an updated browser engine that enforces URL policy.");
+        }
+    }
+
+    function refNode(tab, rawRef) {
+        const key = `@${String(rawRef).trim().replace(/^@+/, "")}`;
+        const tabRefs = refs.get(tab.Id);
+        const node = tabRefs ? tabRefs.get(key) : undefined;
+        if (node == null) {
+            throw new Error(`Unknown ref '${key}' for tab ${id(tab)}; run browser_snapshot first`);
+        }
+        return node;
+    }
+
+    async function quadCenter(tab, backendNodeId) {
+        try {
+            await tab.DevtoolsAsync("DOM.scrollIntoViewIfNeeded", { backendNodeId });
+        } catch (_err) {
+            // Continue even if already visible or detached check catches below
+        }
+        const quadsRes = await tab.DevtoolsAsync("DOM.getContentQuads", { backendNodeId });
+        if (quadsRes && Array.isArray(quadsRes.quads) && quadsRes.quads.length > 0) {
+            const q = quadsRes.quads[0];
+            if (Array.isArray(q) && q.length >= 8) {
+                return {
+                    x: Math.round((q[0] + q[2] + q[4] + q[6]) / 4),
+                    y: Math.round((q[1] + q[3] + q[5] + q[7]) / 4),
+                    backendNodeId,
+                };
+            }
+        }
+        const boxRes = await tab.DevtoolsAsync("DOM.getBoxModel", { backendNodeId });
+        if (boxRes && boxRes.model && Array.isArray(boxRes.model.content) && boxRes.model.content.length >= 8) {
+            const c = boxRes.model.content;
+            return {
+                x: Math.round((c[0] + c[2] + c[4] + c[6]) / 4),
+                y: Math.round((c[1] + c[3] + c[5] + c[7]) / 4),
+                backendNodeId,
+            };
+        }
+        return { x: null, y: null, backendNodeId };
+    }
+
+    async function selectorCenter(tab, selector) {
+        const expr = `(() => { const el = document.querySelector(${JSON.stringify(String(selector))}); if (!el) return null; el.scrollIntoView({ block: "center", inline: "center" }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), w: r.width, h: r.height }; })()`;
+        const res = await tab.DevtoolsAsync("Runtime.evaluate", { expression: expr, returnByValue: true });
+        const v = res && res.result ? res.result.value : null;
+        if (!v || typeof v.x !== "number" || typeof v.y !== "number") {
+            throw new Error(`No visible element matching selector ${JSON.stringify(selector)}`);
+        }
+        return { x: v.x, y: v.y, backendNodeId: null };
+    }
+
+    async function clickCoords(tab, x, y, button, doubleClick) {
+        await tab.DevtoolsAsync("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        const count = doubleClick ? 2 : 1;
+        for (let c = 1; c <= count; c++) {
+            await tab.DevtoolsAsync("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button, clickCount: c, buttons: button === "right" ? 2 : 1 });
+            await tab.DevtoolsAsync("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button, clickCount: c, buttons: 0 });
+        }
+    }
+
+    const KEY_MAP = {
+        enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
+        return: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
+        tab: { key: "Tab", code: "Tab", vk: 9, text: "\t" },
+        escape: { key: "Escape", code: "Escape", vk: 27, text: "" },
+        esc: { key: "Escape", code: "Escape", vk: 27, text: "" },
+        backspace: { key: "Backspace", code: "Backspace", vk: 8, text: "" },
+        delete: { key: "Delete", code: "Delete", vk: 46, text: "" },
+        space: { key: " ", code: "Space", vk: 32, text: " " },
+        arrowup: { key: "ArrowUp", code: "ArrowUp", vk: 38, text: "" },
+        up: { key: "ArrowUp", code: "ArrowUp", vk: 38, text: "" },
+        arrowdown: { key: "ArrowDown", code: "ArrowDown", vk: 40, text: "" },
+        down: { key: "ArrowDown", code: "ArrowDown", vk: 40, text: "" },
+        arrowleft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37, text: "" },
+        left: { key: "ArrowLeft", code: "ArrowLeft", vk: 37, text: "" },
+        arrowright: { key: "ArrowRight", code: "ArrowRight", vk: 39, text: "" },
+        right: { key: "ArrowRight", code: "ArrowRight", vk: 39, text: "" },
+        home: { key: "Home", code: "Home", vk: 36, text: "" },
+        end: { key: "End", code: "End", vk: 35, text: "" },
+        pageup: { key: "PageUp", code: "PageUp", vk: 33, text: "" },
+        pagedown: { key: "PageDown", code: "PageDown", vk: 34, text: "" },
+    };
+
+    async function pressNamedKey(tab, rawKey, modifiers) {
+        const low = String(rawKey).trim().toLowerCase();
+        const spec = KEY_MAP[low] || {
+            key: String(rawKey),
+            code: rawKey.length === 1 && /[a-z]/i.test(rawKey) ? `Key${rawKey.toUpperCase()}` : String(rawKey),
+            vk: rawKey.length === 1 ? rawKey.toUpperCase().charCodeAt(0) : 0,
+            text: rawKey.length === 1 ? rawKey : "",
+        };
+        const mods = typeof modifiers === "number" ? modifiers : 0;
+        const base = { key: spec.key, code: spec.code, windowsVirtualKeyCode: spec.vk, nativeVirtualKeyCode: spec.vk, modifiers: mods };
+        await tab.DevtoolsAsync("Input.dispatchKeyEvent", Object.assign({ type: spec.text ? "keyDown" : "rawKeyDown" }, base, spec.text ? { text: spec.text, unmodifiedText: spec.text } : {}));
+        await tab.DevtoolsAsync("Input.dispatchKeyEvent", Object.assign({ type: "keyUp" }, base));
+    }
+
+    handle("browser_click", async (args, sid) => {
+        requirePolicy();
+        const tab = target(args, sid);
+        const button = args.button === "right" ? "right" : "left";
+        const dbl = args.doubleClick === true;
+        let pt;
+        if (typeof args.ref === "string" && args.ref.trim() !== "") {
+            const nodeId = refNode(tab, args.ref);
+            pt = await quadCenter(tab, nodeId);
+            if (pt.x == null || pt.y == null) {
+                const resolved = await tab.DevtoolsAsync("DOM.resolveNode", { backendNodeId: nodeId });
+                if (resolved && resolved.object && resolved.object.objectId) {
+                    await tab.DevtoolsAsync("Runtime.callFunctionOn", { objectId: resolved.object.objectId, functionDeclaration: "function() { this.click(); }" });
+                    return page(tab);
+                }
+                throw new Error(`Element ${args.ref} has no clickable layout box`);
+            }
+        } else if (typeof args.selector === "string" && args.selector.trim() !== "") {
+            pt = await selectorCenter(tab, args.selector);
+        } else if (typeof args.x === "number" && typeof args.y === "number") {
+            pt = { x: args.x, y: args.y };
+        } else {
+            throw new Error("Pass 'ref', 'selector', or numeric 'x' and 'y'");
+        }
+        await clickCoords(tab, pt.x, pt.y, button, dbl);
+        const out = page(tab);
+        out.x = pt.x;
+        out.y = pt.y;
+        return out;
+    });
+
+    handle("browser_fill", async (args, sid) => {
+        requirePolicy();
+        if (typeof args.text !== "string") {
+            throw new Error("Missing 'text'");
+        }
+        const tab = target(args, sid);
+        const doClear = args.clear !== false;
+        let nodeId = null;
+        if (typeof args.ref === "string" && args.ref.trim() !== "") {
+            nodeId = refNode(tab, args.ref);
+            const pt = await quadCenter(tab, nodeId);
+            if (pt.x != null && pt.y != null) {
+                await clickCoords(tab, pt.x, pt.y, "left", false);
+            }
+            await tab.DevtoolsAsync("DOM.focus", { backendNodeId: nodeId });
+        } else if (typeof args.selector === "string" && args.selector.trim() !== "") {
+            const pt = await selectorCenter(tab, args.selector);
+            await clickCoords(tab, pt.x, pt.y, "left", false);
+            const doc = await tab.DevtoolsAsync("DOM.getDocument", { depth: 1 });
+            if (doc && doc.root && typeof doc.root.nodeId === "number") {
+                const q = await tab.DevtoolsAsync("DOM.querySelector", { nodeId: doc.root.nodeId, selector: args.selector });
+                if (q && typeof q.nodeId === "number" && q.nodeId > 0) {
+                    await tab.DevtoolsAsync("DOM.focus", { nodeId: q.nodeId });
+                }
+            }
+        } else {
+            throw new Error("Pass 'ref' or 'selector'");
+        }
+        if (doClear) {
+            if (nodeId != null) {
+                const resolved = await tab.DevtoolsAsync("DOM.resolveNode", { backendNodeId: nodeId });
+                if (resolved && resolved.object && resolved.object.objectId) {
+                    await tab.DevtoolsAsync("Runtime.callFunctionOn", {
+                        objectId: resolved.object.objectId,
+                        functionDeclaration: "function() { if ('value' in this) { this.value = ''; } else if (this.isContentEditable) { this.textContent = ''; } this.dispatchEvent(new Event('input', { bubbles: true })); }",
+                    });
+                }
+            } else if (typeof args.selector === "string") {
+                await tab.DevtoolsAsync("Runtime.evaluate", {
+                    expression: `(() => { const el = document.querySelector(${JSON.stringify(args.selector)}); if (!el) return; if ('value' in el) el.value = ''; else if (el.isContentEditable) el.textContent = ''; el.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+                });
+            }
+        }
+        if (args.text.length > 0) {
+            await tab.DevtoolsAsync("Input.insertText", { text: args.text });
+        }
+        if (args.submit === true) {
+            await pressNamedKey(tab, "Enter", 0);
+        }
+        const out = page(tab);
+        out.filled = args.text.length;
+        return out;
+    });
+
+    handle("browser_press", async (args, sid) => {
+        requirePolicy();
+        if (typeof args.key !== "string" || args.key.trim() === "") {
+            throw new Error("Missing 'key'");
+        }
+        const tab = target(args, sid);
+        await pressNamedKey(tab, args.key, args.modifiers);
+        return page(tab);
+    });
+
+    handle("browser_scroll", async (args, sid) => {
+        requirePolicy();
+        const tab = target(args, sid);
+        if (typeof args.ref === "string" && args.ref.trim() !== "") {
+            const nodeId = refNode(tab, args.ref);
+            await tab.DevtoolsAsync("DOM.scrollIntoViewIfNeeded", { backendNodeId: nodeId });
+            return page(tab);
+        }
+        const dir = typeof args.direction === "string" ? args.direction : "down";
+        const amt = Math.max(20, Math.min(5000, typeof args.amount === "number" ? Math.round(args.amount) : 500));
+        let deltaX = 0;
+        let deltaY = 0;
+        if (dir === "down") deltaY = amt;
+        else if (dir === "up") deltaY = -amt;
+        else if (dir === "right") deltaX = amt;
+        else if (dir === "left") deltaX = -amt;
+        const metrics = await tab.DevtoolsAsync("Page.getLayoutMetrics", {});
+        const vp = metrics && (metrics.cssVisualViewport || metrics.layoutViewport) ? (metrics.cssVisualViewport || metrics.layoutViewport) : { clientWidth: 1000, clientHeight: 700 };
+        const x = Math.round((vp.clientWidth || 1000) / 2);
+        const y = Math.round((vp.clientHeight || 700) / 2);
+        await tab.DevtoolsAsync("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY });
+        return page(tab);
+    });
+
+    handle("browser_wait", async (args, sid) => {
+        const tab = target(args, sid);
+        const timeoutMs = Math.max(100, Math.min(30000, typeof args.timeoutMs === "number" ? Math.round(args.timeoutMs) : 5000));
+        const hasText = typeof args.text === "string" && args.text !== "";
+        const hasGone = typeof args.textGone === "string" && args.textGone !== "";
+        const hasSel = typeof args.selector === "string" && args.selector !== "";
+        if (!hasText && !hasGone && !hasSel) {
+            await task.wait(timeoutMs / 1000);
+            const out = page(tab);
+            out.met = true;
+            out.elapsedMs = timeoutMs;
+            return out;
+        }
+        const expr = `(() => { const txt = document.body ? (document.body.innerText || '') : ''; const okText = ${hasText ? `txt.includes(${JSON.stringify(args.text)})` : "true"}; const okGone = ${hasGone ? `!txt.includes(${JSON.stringify(args.textGone)})` : "true"}; const okSel = ${hasSel ? `Boolean(document.querySelector(${JSON.stringify(args.selector)}))` : "true"}; return okText && okGone && okSel; })()`;
+        const started = Date.now();
+        while (true) {
+            const res = await tab.DevtoolsAsync("Runtime.evaluate", { expression: expr, returnByValue: true });
+            if (res && res.result && res.result.value === true) {
+                const out = page(tab);
+                out.met = true;
+                out.elapsedMs = Date.now() - started;
+                return out;
+            }
+            if (Date.now() - started >= timeoutMs) {
+                const out = page(tab);
+                out.met = false;
+                out.elapsedMs = Date.now() - started;
+                return out;
+            }
+            await task.wait(0.15);
+        }
     });
 
     return {

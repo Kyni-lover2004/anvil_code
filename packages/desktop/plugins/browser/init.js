@@ -213,6 +213,41 @@ function registerMcpTools(ctx, Browser, Layout) {
             tabID: tabSchema(DEFAULT_TAB),
             sessionId: { type: "string", description: "Optional CDP target sessionId." },
         }, ["method"]),
+        makeSpec("browser_click", "Click an element by '@eN' ref from browser_snapshot, CSS selector, or viewport (x, y) coordinates.", {
+            ref: { type: "string", description: "Element ref from browser_snapshot (e.g. '@e3')." },
+            selector: { type: "string", description: "CSS selector to target when 'ref' is not passed." },
+            x: { type: "number", description: "Viewport X coordinate (when clicking by coordinates)." },
+            y: { type: "number", description: "Viewport Y coordinate (when clicking by coordinates)." },
+            button: { type: "string", enum: ["left", "right"], description: "Mouse button (default 'left')." },
+            doubleClick: { type: "boolean", description: "Perform a double click (default false)." },
+            tabID: tabSchema(DEFAULT_TAB),
+        }, null),
+        makeSpec("browser_fill", "Focus an input/textarea by '@eN' ref or CSS selector and type text cleanly.", {
+            ref: { type: "string", description: "Input element ref from browser_snapshot (e.g. '@e4')." },
+            selector: { type: "string", description: "CSS selector to target when 'ref' is not passed." },
+            text: { type: "string", description: "Text to enter into the element." },
+            clear: { type: "boolean", description: "Clear existing value before typing (default true)." },
+            submit: { type: "boolean", description: "Press Enter after filling (default false)." },
+            tabID: tabSchema(DEFAULT_TAB),
+        }, ["text"]),
+        makeSpec("browser_press", "Press a keyboard key (e.g. 'Enter', 'Tab', 'Escape', 'Backspace', 'ArrowDown', 'Space') in the browser tab.", {
+            key: { type: "string", description: "Key name such as 'Enter', 'Tab', 'Escape', 'Backspace', 'ArrowDown', 'Space', or a character." },
+            modifiers: { type: "integer", minimum: 0, maximum: 15, description: "Optional modifier bitmask (1=Alt, 2=Ctrl, 4=Meta/Cmd, 8=Shift)." },
+            tabID: tabSchema(DEFAULT_TAB),
+        }, ["key"]),
+        makeSpec("browser_scroll", "Scroll a browser tab by direction/amount or scroll an '@eN' ref into view.", {
+            direction: { type: "string", enum: ["down", "up", "left", "right"], description: "Scroll direction (default 'down')." },
+            amount: { type: "integer", minimum: 20, maximum: 5000, description: "Scroll distance in pixels (default 500)." },
+            ref: { type: "string", description: "Optional '@eN' ref to scroll into view instead of wheel scrolling." },
+            tabID: tabSchema(DEFAULT_TAB),
+        }, null),
+        makeSpec("browser_wait", "Wait until text appears, text disappears, or a CSS selector appears on the page.", {
+            text: { type: "string", description: "Wait until this substring appears in document body text." },
+            textGone: { type: "string", description: "Wait until this substring no longer appears in document body text." },
+            selector: { type: "string", description: "Wait until this CSS selector matches at least one element." },
+            timeoutMs: { type: "integer", minimum: 100, maximum: 30000, description: "Timeout in milliseconds (default 5000, max 30000)." },
+            tabID: tabSchema(DEFAULT_TAB),
+        }, null),
     ];
 
     // The file tools exist only while an engine that keeps downloads runs (its Ready says so):

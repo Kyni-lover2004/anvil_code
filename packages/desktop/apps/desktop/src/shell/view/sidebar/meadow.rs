@@ -423,25 +423,6 @@ fn draw_grass_back(mut shape: Shape, width: f32, t: f32, dark: bool) -> Shape {
     shape
 }
 
-/// Sparse foreground tufts overlapping Clawd's feet so he stands inside the meadow like Alow.
-fn draw_grass_front(mut shape: Shape, width: f32, dark: bool) -> Shape {
-    let shades = grass_shades(dark);
-    let cols = (width / PX).ceil() as usize;
-    for col_i in (0..cols).step_by(2) {
-        let h_hash = ((col_i * 53 + 7) ^ (col_i * 29)) % 7;
-        if h_hash > 3 {
-            continue;
-        }
-        let blades = if h_hash == 0 { 3 } else { 2 };
-        let x = col_i as f32 * PX;
-        for row_i in 0..blades {
-            let y = MEADOW_H - 4.0 - (row_i as f32 + 1.0) * PX;
-            shape = rect_px(shape, x, y, PX, PX, shades[(row_i + 2).min(4)]);
-        }
-    }
-    shape
-}
-
 /// Draws a crisp 4-point pixel sparkle star (`2x2` core + 4 cardinal dots separated by 1px gap).
 fn draw_sparkle(mut shape: Shape, cx: f32, cy: f32, big: bool, color: Color, alpha: f32) -> Shape {
     let core = color.alpha(alpha);
@@ -483,12 +464,12 @@ fn draw_eyes(mut shape: Shape, ox: f32, oy: f32, mood: CrabMood) -> Shape {
     let ink = hex("#141414");
     match mood {
         CrabMood::Neutral => {
-            shape = rect_px(shape, ox + 3.0 * PX, oy + PX, PX, PX, ink);
-            shape = rect_px(shape, ox + 8.0 * PX, oy + PX, PX, PX, ink);
+            shape = rect_px(shape, ox + 3.0 * PX, oy + PX, PX, 2.0 * PX, ink);
+            shape = rect_px(shape, ox + 8.0 * PX, oy + PX, PX, 2.0 * PX, ink);
         }
         CrabMood::Blink => {
-            shape = rect_px(shape, ox + 3.0 * PX, oy + 1.5 * PX, PX, 1.0, ink);
-            shape = rect_px(shape, ox + 8.0 * PX, oy + 1.5 * PX, PX, 1.0, ink);
+            shape = rect_px(shape, ox + 3.0 * PX, oy + 2.0 * PX, PX, 1.0, ink);
+            shape = rect_px(shape, ox + 8.0 * PX, oy + 2.0 * PX, PX, 1.0, ink);
         }
         CrabMood::Straining => {
             let ly = oy + 1.5;
@@ -537,33 +518,40 @@ fn draw_finish_flag(mut shape: Shape, ox: f32, oy: f32, t: f32, dark: bool) -> S
     shape
 }
 
-/// Draws the 12×7 exact-proportion Clawd sprite at `(ox, oy)` plus mood eyes, flag, or `?`.
+/// Draws Alow-proportioned Clawd (`12×6.5`) at `(ox, oy)` plus mood eyes, flag, or animated `?`.
 fn draw_crab(
     mut shape: Shape, ox: f32, oy: f32, step_frame: bool, flex_arms: bool,
     mood: CrabMood, show_question: bool, q_bob: f32, t: f32, dark: bool,
 ) -> Shape {
-    const BODY_STAND: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccccc", "cccccccccccc", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
-    const BODY_STEP: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccccc", "cccccccccccc", "..cccccccc..", "..c.c..c.c..", ".c...cc...c."];
-    const BODY_FLEX: [&str; 7] = ["..cccccccc..", "cc.cccccc.cc", "..cccccccc..", "..cccccccc..", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
-    const BODY_FLAG: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccc..", "cccccccccc..", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
+    const TORSO_STAND: [&str; 5] = ["..cccccccc..", "..cccccccc..", "..cccccccc..", "cccccccccccc", "..cccccccc.."];
+    const TORSO_FLEX: [&str; 5] = ["..cccccccc..", "..cccccccc..", "cccccccccccc", "..cccccccc..", "..cccccccc.."];
+    const TORSO_FLAG: [&str; 5] = ["..cccccccc..", "..cccccccc..", "..cccccccc..", "cccccccccc..", "..cccccccc.."];
 
     let coral = hex("#da7758");
-    let sprite = if mood == CrabMood::HappyFlag { &BODY_FLAG } else if flex_arms { &BODY_FLEX } else if step_frame { &BODY_STAND } else { &BODY_STEP };
-    for (ry, row_s) in sprite.iter().enumerate() {
+    let torso = if mood == CrabMood::HappyFlag { &TORSO_FLAG } else if flex_arms { &TORSO_FLEX } else { &TORSO_STAND };
+    for (ry, row_s) in torso.iter().enumerate() {
         for (rx, ch) in row_s.bytes().enumerate() {
             if ch == b'c' {
                 shape = rect_px(shape, ox + rx as f32 * PX, oy + ry as f32 * PX, PX, PX, coral);
             }
         }
     }
+    // 4 short stubby legs (1.5*PX = 3pt tall) directly under torso columns; alternating lift on step
+    let leg_y = oy + 5.0 * PX;
+    for (idx, col_x) in [2.0, 4.0, 7.0, 9.0].into_iter().enumerate() {
+        let lift = if !step_frame && (idx % 2 == 1) { -1.5 } else { 0.0 };
+        shape = rect_px(shape, ox + col_x * PX, leg_y + lift, PX, 1.5 * PX + lift.abs().min(0.5), coral);
+    }
+
     shape = draw_eyes(shape, ox, oy, mood);
     if mood == CrabMood::HappyFlag { shape = draw_finish_flag(shape, ox, oy, t, dark); }
     if show_question {
-        const Q: [&str; 7] = [".qqq.", "q...q", "....q", "..qq.", "..q..", ".....", "..q.."];
-        let q_ink = if dark { hex("#f6f1e7") } else { hex("#252525") };
+        const Q: [&str; 6] = [".qqq.", "q...q", "...q.", "..q..", ".....", "..q.."];
+        let pulse = 0.78 + 0.22 * ((t * 3.8).sin() * 0.5 + 0.5);
+        let q_ink = (if dark { hex("#ece2a8") } else { hex("#252525") }).alpha(pulse);
         let q_shadow = if dark { hex("#141414cc") } else { hex("#ffffffcc") };
         let qx = ox + 7.0;
-        let qy = (oy - 18.0 + q_bob).max(1.0);
+        let qy = (oy - 15.0 + q_bob).max(1.0);
         for (ry, row_s) in Q.iter().enumerate() {
             for (rx, ch) in row_s.bytes().enumerate() {
                 if ch == b'q' {
@@ -659,12 +647,10 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
             CrabState::Hidden => (0.0, true, false, CrabMood::Neutral),
         };
         let show_q = matches!(state, CrabState::Waiting { .. });
-        let q_bob = if reduced { 0.0 } else { (t * 3.4).sin().round() * 1.0 };
-        let oy = (MEADOW_H - 4.0 - 14.0) + walk_bob;
+        let q_bob = if reduced { 0.0 } else { (t * 2.8).sin().round() * 1.5 };
+        let oy = (MEADOW_H - 4.0 - 13.0) + walk_bob;
         shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, show_q, q_bob, t, p.dark);
     }
-
-    shape = draw_grass_front(shape, width, p.dark);
 
     let meadow_canvas = canvas(shape)
         .key("sidebar-meadow-canvas")

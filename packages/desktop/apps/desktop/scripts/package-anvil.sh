@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Builds an optimized stable Anvil Code.app bundle (with browser & office engine channels
+# enabled and full macOS TCC privacy descriptions in Info.plist) and ad-hoc signs it.
+set -euo pipefail
+
+DESKTOP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+APP_DIR="${ANVIL_APP_DIR:-$(cd "$DESKTOP_DIR/../../.." && pwd)/Anvil Code.app}"
+PROFILE="${ANVIL_CARGO_PROFILE:-release-thin}"
+GHOSTTY_LIB="${GHOSTTY_VT_LIB:-/Users/egor/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"
+ICON_SRC="$DESKTOP_DIR/apps/desktop/assets/icon-prod/icon.icns"
+
+export PATH="$HOME/.cargo/bin:$PATH"
+export OPENCODE_RUNE_BUNDLE_I18N=1
+export OPENCODE_RUNE_BUILD_CHANNEL="${OPENCODE_RUNE_BUILD_CHANNEL:-stable}"
+export OPENCODE_RUNE_BUNDLE_ID="${OPENCODE_RUNE_BUNDLE_ID:-com.anvilcode.desktop}"
+export OPENCODE_RUNE_WINDOW_TITLE="${OPENCODE_RUNE_WINDOW_TITLE:-Anvil Code}"
+export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
+
+cd "$DESKTOP_DIR"
+cargo build --offline --profile "$PROFILE" -p opencode-desktop --no-default-features --features "knobs,office"
+
+BIN_DIR="$DESKTOP_DIR/target/$PROFILE"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+cp "$BIN_DIR/opencode-desktop" "$APP_DIR/Contents/MacOS/opencode-desktop"
+cp "$ICON_SRC" "$APP_DIR/Contents/Resources/icon.icns"
+
+cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>Anvil Code</string>
+  <key>CFBundleExecutable</key>
+  <string>opencode-desktop</string>
+  <key>CFBundleIconFile</key>
+  <string>icon.icns</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.anvilcode.desktop</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Anvil Code</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Anvil Code connects to devices on your local network for SSH servers you add, commands you run in terminals, and sites you open in the browser pane.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Anvil Code uses the microphone when you dictate prompts or join voice sessions.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Anvil Code uses the camera only when a website you open in the browser pane requests camera access.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Anvil Code accesses files on your Desktop for projects you open and commands agents run there.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Anvil Code accesses files in your Documents folder for projects you open and commands agents run there.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Anvil Code accesses files in your Downloads folder for projects you open and browser downloads.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Anvil Code accesses files on network volumes for projects you open there.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Anvil Code accesses files on removable volumes for projects you open there.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Anvil Code sends Apple Events when you ask an agent to automate macOS applications via Computer Use.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Anvil Code captures screenshots when you ask an agent to inspect windows on your screen via Computer Use.</string>
+</dict>
+</plist>
+PLIST
+
+plutil -lint "$APP_DIR/Contents/Info.plist" >/dev/null
+codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+echo "Packaged and signed: $APP_DIR"
