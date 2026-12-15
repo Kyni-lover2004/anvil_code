@@ -70,3 +70,24 @@ describe("Pdf.needsPassword", () => {
     expect(Pdf.needsPassword(pdf)).toBe(false)
   })
 })
+
+describe("Pdf.isEncrypted", () => {
+  test("leaves a PDF with no encryption dictionary to the reader", async () => {
+    expect(Pdf.isEncrypted(await fixture("plain"))).toBe(false)
+  })
+
+  test.each([
+    "owner-rc40",
+    "owner-rc4",
+    "owner-aes128",
+    "owner-aes256-r5",
+    "owner-aes256",
+    "user-rc40",
+    "user-rc4",
+    "user-aes128",
+    "user-aes256-r5",
+    "user-aes256",
+  ])("marks %s as encrypted, openable without a password or not", async (name) => {
+    expect(Pdf.isEncrypted(await fixture(name))).toBe(true)
+  })
+})

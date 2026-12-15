@@ -13,6 +13,7 @@ import { SessionInstructions } from "../../session/instructions.js"
 import { AbsolutePath } from "../../schema.js"
 import { Skill } from "../../skill.js"
 import { ReadToolFileSystem } from "../read-filesystem.js"
+import { PdfPages } from "../pdf-pages.js"
 import { Environment } from "../../environment/index.js"
 
 export const name = "read"
@@ -23,6 +24,10 @@ const LocationInput = Schema.Struct({
   }),
   limit: ReadToolFileSystem.PageInput.fields.limit.annotate({
     description: "The maximum number of lines or directory entries to read (defaults to and capped at 2000)",
+  }),
+  pages: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "PDF pages to read, such as '5' or '2,4-6' (1-based). Returns a PDF holding only those pages; without it a PDF is attached whole. Ignored for text and directories.",
   }),
 })
 export const Input = LocationInput
@@ -38,6 +43,7 @@ const description = (codemode: boolean) =>
       ].join(" ")
     : [
         "Read the contents of a file or directory. Supports text files, images, and PDFs.",
+        "A PDF is attached whole; pass `pages`, such as '5' or '2,4-6', to attach only those pages.",
         "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
         "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
       ].join(" ")
@@ -127,7 +133,31 @@ export const Plugin = {
                 ReadToolFileSystem.read(target.environment.files, target.absolute, target.resource, {
                   offset: input.offset,
                   limit: input.limit,
-                })
+                }).pipe(Effect.flatMap((content) => selectPages(content, input.pages)))
+
+              // Pages select a subset of a PDF; anything else keeps the whole content.
+              const selectPages = (
+                content: ReadToolFileSystem.TextPage | ReadToolFileSystem.DirectoryContent | ReadToolFileSystem.Media,
+                spec: string | undefined,
+              ) => {
+                if (spec === undefined) return Effect.succeed(content)
+                if (content.type !== "media" || content.mime !== "application/pdf")
+                  return Effect.fail(
+                    new ToolFailure({
+                      message: `pages applies only to PDFs, and ${input.path} is ${
+                        content.type === "media" ? content.mime : content.type
+                      }`,
+                    }),
+                  )
+                return PdfPages.slice(content.bytes, spec).pipe(
+                  Effect.map((subset) => ({
+                    ...content,
+                    bytes: subset.bytes,
+                    name: `${content.name} (pages ${subset.pages.join(",")})`,
+                  })),
+                  Effect.mapError((error) => new ToolFailure({ message: error.message })),
+                )
+              }
 
               const requested = yield* access.authorizeRead(input.path, context)
               const result = yield* read(requested).pipe(

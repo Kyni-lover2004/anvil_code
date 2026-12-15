@@ -55,9 +55,10 @@ const withTools = <A, E, R>(
         Location.node.replace(
           Layer.succeed(Location.Service, Location.Service.of(location({ directory: AbsolutePath.make(directory) }))),
         ),
-        Permission.node.replace(
-          permissionLayer({
-            assert: (input) =>
+         Permission.node.replace(
+           permissionLayer({
+             allows: () => Effect.succeed(true),
+             assert: (input) =>
               Effect.sync(() => {
                 assertions?.push(input)
               }),
@@ -241,6 +242,33 @@ describe("search tools", () => {
           }),
         ),
       ),
+    ),
+  )
+
+  it.live("shows adjacent lines and summarizes matching files", () =>
+    withTempDir((tmp) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() => Promise.all([
+          Bun.write(path.join(tmp.path, "a.txt"), "before\nneedle\nafter\nneedle\n"),
+          Bun.write(path.join(tmp.path, "b.txt"), "needle\n"),
+        ]))
+        yield* withTools(tmp.path, (registry) => Effect.gen(function* () {
+          const context = yield* executeTool(registry, call("grep", { pattern: "needle", path: "a.txt", context: 1 }))
+          expect(context).toMatchObject({ status: "completed", metadata: { matches: 2, truncated: false } })
+          const text = context.status === "completed" && context.content?.[0]?.type === "text" ? context.content[0].text : ""
+          expect(text).toContain("1: before")
+          expect(text).toContain("3: after")
+
+          const files = yield* executeTool(registry, call("grep", { pattern: "needle", outputMode: "files_only" }))
+          expect(files.status === "completed" && files.content?.[0]?.type === "text" ? files.content[0].text.split("\n").sort() : []).toEqual([
+            path.join(tmp.path, "a.txt"), path.join(tmp.path, "b.txt"),
+          ])
+          const counts = yield* executeTool(registry, call("grep", { pattern: "needle", outputMode: "count" }))
+          const counted = counts.status === "completed" && counts.content?.[0]?.type === "text" ? counts.content[0].text : ""
+          expect(counted).toContain(`${path.join(tmp.path, "a.txt")}: 2`)
+          expect(counted).toContain(`${path.join(tmp.path, "b.txt")}: 1`)
+        }))
+      }),
     ),
   )
 

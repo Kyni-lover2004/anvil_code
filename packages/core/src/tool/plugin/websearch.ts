@@ -24,6 +24,12 @@ The current year is ${new Date().getFullYear()}. Use this year when searching fo
 
 export const Input = Schema.Struct({
   query: Schema.String.annotate({ description: "Websearch query" }),
+  allowedDomains: Schema.Array(Schema.String).pipe(Schema.optionalKey).annotate({
+    description: "Only return results whose URL is on one of these domains, such as docs.example.com",
+  }),
+  blockedDomains: Schema.Array(Schema.String).pipe(Schema.optionalKey).annotate({
+    description: "Never return results whose URL is on one of these domains",
+  }),
 })
 
 const Output = Schema.Array(

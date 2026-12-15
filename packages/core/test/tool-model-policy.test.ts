@@ -53,7 +53,7 @@ describe("modelTools", () => {
     for (const model of [makeModel("openai", "gpt-5"), makeModel("azure", "dep", { modelID: Model.ID.make("gpt-6") })])
       expect(policy(model)).toEqual({
         direct: [],
-        hidden: ["edit", "glob", "grep", "webfetch", "write"],
+        hidden: ["edit", "glob", "grep", "multi_edit", "webfetch", "write"],
       })
   })
 
@@ -84,7 +84,7 @@ describe("modelTools", () => {
   })
 
   test("applies patch and websearch rules when fullCodeMode is off", () => {
-    expect(policy(makeModel("openai", "gpt-5"), true, false)).toEqual({ direct: [], hidden: ["edit", "write"] })
+    expect(policy(makeModel("openai", "gpt-5"), true, false)).toEqual({ direct: [], hidden: ["edit", "multi_edit", "write"] })
     expect(policy(makeModel("claude-agent", "opus"), false, false)).toEqual({
       direct: [],
       hidden: ["patch", "websearch"],

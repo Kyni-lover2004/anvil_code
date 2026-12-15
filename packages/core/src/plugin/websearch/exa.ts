@@ -9,6 +9,8 @@ export const endpoint = "https://mcp.exa.ai/mcp"
 const McpInput = Schema.Struct({
   query: Schema.String,
   numResults: Schema.Number.pipe(Schema.optional),
+  includeDomains: Schema.Array(Schema.String).pipe(Schema.optional),
+  excludeDomains: Schema.Array(Schema.String).pipe(Schema.optional),
 })
 
 export const Plugin = WebSearchProvider.definePlugin({
@@ -24,7 +26,12 @@ export const Plugin = WebSearchProvider.definePlugin({
         url.toString(),
         "web_search_exa",
         { input: McpInput, output: WebSearchMcp.TextOutput },
-        { query: input.query, numResults: 8 },
+        {
+          query: input.query,
+          numResults: 8,
+          ...(input.allowedDomains?.length ? { includeDomains: input.allowedDomains } : {}),
+          ...(input.blockedDomains?.length ? { excludeDomains: input.blockedDomains } : {}),
+        },
       )
       const content = result?.content.find((item) => item.text)
       return content ? parseResults(content.text) : []

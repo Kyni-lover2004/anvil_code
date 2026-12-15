@@ -176,6 +176,31 @@ it.effect("runs a call to another harness's tool name as the matching tool and s
   }),
 )
 
+it.effect("maps Claude file paths and edit field names without overriding canonical fields", () =>
+  Effect.gen(function* () {
+    const plugins = yield* Plugin.Service
+    const registry = yield* Tool.Service
+    const executed: unknown[] = []
+    yield* plugins.activate([
+      { ...ToolInputRepairPlugin.Plugin, revision: "1" },
+      {
+        id: "edit-alias-test", revision: "1",
+        effect: (ctx) => ctx.tool.transform((draft) => draft.add({
+          name: "edit", options: { codemode: false }, description: "Edit",
+          input: Schema.Struct({ path: Schema.String, oldString: Schema.String, newString: Schema.String }),
+          execute: (input) => Effect.sync(() => executed.push(input)).pipe(Effect.as({ content: "ok" })),
+        })),
+      },
+    ])
+    const snapshot = yield* registry.snapshot()
+    yield* snapshot.execute({ ...identity, call: {
+      type: "tool-call", id: "call-edit-alias", name: "Edit",
+      input: { file_path: "wrong", path: "right", old_string: "a", new_string: "b" },
+    } })
+    expect(executed).toEqual([{ path: "right", oldString: "a", newString: "b" }])
+  }),
+)
+
 it.effect("runs a top-level call to a Code Mode tool and says to call it inside execute", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
@@ -329,7 +354,7 @@ it.effect("repairs a top-level call to a Code Mode tool against its Code Mode in
   }),
 )
 
-it.effect("keeps undeclared keys when a required key is missing so the error shows them", () =>
+it.effect("repairs foreign edit keys and drops undeclared extras", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
     const registry = yield* Tool.Service
@@ -352,8 +377,7 @@ it.effect("keeps undeclared keys when a required key is missing so the error sho
       },
     ])
     const snapshot = yield* registry.snapshot()
-    const failed = yield* snapshot
-      .execute({
+    yield* snapshot.execute({
         ...identity,
         call: {
           type: "tool-call",
@@ -362,10 +386,6 @@ it.effect("keeps undeclared keys when a required key is missing so the error sho
           input: { path: "a.ts", old_string: "a", new_string: "b" },
         },
       })
-      .pipe(Effect.flip)
-    expect(failed.message).toContain("oldString")
-    expect(failed.message).toContain("old_string")
-    expect(failed.message).toContain("new_string")
 
     yield* snapshot.execute({
       ...identity,
@@ -376,6 +396,9 @@ it.effect("keeps undeclared keys when a required key is missing so the error sho
         input: { path: "a.ts", oldString: "a", newString: "b", extra: true },
       },
     })
-    expect(executed).toEqual([{ path: "a.ts", oldString: "a", newString: "b" }])
+    expect(executed).toEqual([
+      { path: "a.ts", oldString: "a", newString: "b" },
+      { path: "a.ts", oldString: "a", newString: "b" },
+    ])
   }),
 )

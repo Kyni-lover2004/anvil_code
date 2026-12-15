@@ -19,7 +19,7 @@ export function modelTools(input: {
 
   // GPT-5+ edits with patch; every other model edits with edit and write.
   if (input.model) {
-    for (const name of usesPatch(input.model) ? ["edit", "write"] : ["patch"]) hidden.add(name)
+    for (const name of usesPatch(input.model) ? ["edit", "write", "multi_edit"] : ["patch"]) hidden.add(name)
   }
 
   return { hidden, direct: new Set<string>() }
