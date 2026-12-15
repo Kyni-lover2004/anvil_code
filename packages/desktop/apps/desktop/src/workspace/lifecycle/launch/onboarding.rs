@@ -181,12 +181,6 @@ fn eligible_for_onboarding(s: &App) -> bool {
         && crate::servers::runtime::is_local_sidecar(crate::servers::runtime::active(s))
 }
 
-/// Shared launch eligibility for the first-launch splash screen (identical to onboarding, minus
-/// headless runs).
-pub(crate) fn eligible_for_splash(s: &App) -> bool {
-    !crate::headless() && eligible_for_onboarding(s)
-}
-
 /// Whether first-launch onboarding is still pending and not suppressed by a deferred Desktop seed.
 pub(crate) fn is_pending() -> bool {
     if crate::storage::seed_deferred() || stored_complete() == Some(true) {
