@@ -3,7 +3,7 @@
 //! (`screencapture`, `sips`, CoreGraphics `CGEvent` / `CGWindowList` via JXA, and `/usr/bin/open`).
 
 use opencode_kit::client_mcp::{McpCall, McpTool};
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// Returns the Computer Use MCP tool catalog (macOS local sessions only).
 pub fn tools() -> Vec<McpTool> {

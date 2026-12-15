@@ -1,0 +1,297 @@
+//! Bottom-left nocturnal pixel meadow, context-linked Clawd + Anvil animations, and Anvil Code
+//! brand bar in the sidebar footer.
+
+mod art;
+mod state;
+
+use std::cell::Cell;
+use std::time::Duration;
+
+use opencode_kernel::{Feature, KernelBuilder, Slot};
+use rune::{Cx, El, RetainedRegion, Shape, TextStyle, Tracked, Tx, WakeKey, canvas, col, el, row, spacer, text};
+
+use super::*;
+use art::{CrabMood, draw_anvil_forge, draw_crab, draw_fireflies, draw_grass_back, draw_mini_helpers, draw_terminal_prop, hex, mini_anvil_icon};
+use state::{CrabActivity, CrabEffect, CrabState, SyncInput, crab_x, detect_activity, step_crab};
+
+const MEADOW_WAKE_KEY: WakeKey = WakeKey::new(0x414E_5649_4C5F_4D44);
+pub(super) const MEADOW_H: f32 = 56.0;
+const BRAND_H: f32 = 34.0;
+const ACTIVE_INTERVAL: Duration = Duration::from_millis(33);
+const IDLE_INTERVAL: Duration = Duration::from_millis(90);
+const ACTIVE_STEP: f64 = 0.033;
+const IDLE_STEP: f64 = 0.090;
+
+pub(crate) struct Meadow {
+    region: RetainedRegion,
+    crab: Cell<CrabState>,
+    started: Cell<Option<f64>>,
+    now_seen: Cell<f64>,
+    last_draw: Cell<Option<f64>>,
+    width: Cell<f32>,
+    last_activity: Cell<CrabActivity>,
+    had_work: Cell<bool>,
+    pub(crate) overview_open: Cell<bool>,
+}
+
+impl Default for Meadow {
+    fn default() -> Self {
+        Self {
+            region: RetainedRegion::new(),
+            crab: Cell::new(CrabState::Hidden),
+            started: Cell::new(None),
+            now_seen: Cell::new(0.0),
+            last_draw: Cell::new(None),
+            width: Cell::new(SIDEBAR_W),
+            last_activity: Cell::new(CrabActivity::Idle),
+            had_work: Cell::new(false),
+            overview_open: Cell::new(false),
+        }
+    }
+}
+
+pub(crate) static MEADOW: Slot<Meadow> = Slot::new();
+
+pub(crate) struct MeadowFeature;
+
+impl Feature<App> for MeadowFeature {
+    fn id(&self) -> &'static str {
+        "feature.sidebar-meadow"
+    }
+
+    fn register(&self, builder: &mut KernelBuilder<App>) {
+        builder.register_slot(&MEADOW);
+        builder.schedule(crate::tick::stage::REACT_SHELL, "sidebar.meadow", poll);
+    }
+}
+
+fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let Some(slot) = s.kernel.slots.try_untracked(&MEADOW) else {
+        return false;
+    };
+    let start = slot.started.get().unwrap_or(now);
+    if slot.started.get().is_none() {
+        slot.started.set(Some(now));
+    }
+    slot.now_seen.set(now);
+    let base_t = (now - start).max(0.0) as f32;
+
+    let (activity, attention, errored) = detect_activity(s);
+    if activity.is_work() {
+        slot.had_work.set(true);
+    }
+    let had_work = slot.had_work.get();
+    let reduced = s.effective_reduced_motion_now();
+    let width = slot.width.get();
+
+    let mut state = slot.crab.get();
+    let prev = state;
+    let effect = step_crab(&mut state, SyncInput { now, activity, had_work, errored, width, reduced_motion: reduced }, base_t);
+    slot.crab.set(state);
+    if matches!(effect, Some(CrabEffect::ClearWorkFlag)) {
+        slot.had_work.set(false);
+    }
+
+    let act_changed = slot.last_activity.replace(activity) != activity || attention && prev == CrabState::Hidden;
+    let state_changed = state != prev;
+
+    if !s.shows_sidebar() || (!*Tracked::untracked(&s.sidebar_open) && !s.peek_state().shown()) {
+        return false;
+    }
+    if !slot.region.is_mounted() {
+        if !reduced {
+            tx.wake_after_key(MEADOW_WAKE_KEY, ACTIVE_INTERVAL);
+        }
+        return false;
+    }
+
+    if reduced {
+        if state_changed || act_changed {
+            slot.last_draw.set(Some(now));
+            tx.invalidate_region(slot.region.token());
+            return true;
+        }
+        return false;
+    }
+
+    let active_anim = effect.is_some() || activity.is_work() || !matches!(state, CrabState::Hidden | CrabState::Peeking { .. });
+    let (interval, step_s) = if active_anim { (ACTIVE_INTERVAL, ACTIVE_STEP) } else { (IDLE_INTERVAL, IDLE_STEP) };
+    let due = state_changed || act_changed || slot.last_draw.get().is_none_or(|t| now - t >= step_s);
+    if due {
+        slot.last_draw.set(Some(now));
+        tx.invalidate_region(slot.region.token());
+        tx.wake_after_key(MEADOW_WAKE_KEY, interval);
+        true
+    } else if let Some(last) = slot.last_draw.get() {
+        let remaining = (step_s - (now - last)).max(0.005);
+        tx.wake_after_key(MEADOW_WAKE_KEY, Duration::from_secs_f64(remaining));
+        false
+    } else {
+        false
+    }
+}
+
+fn pose_for_state(state: CrabState, now: f64, t: f32, width: f32, reduced: bool) -> (f32, bool, bool, CrabMood, CrabActivity) {
+    let blink_now = !reduced && ((t % 3.8) < 0.14);
+    match state {
+        CrabState::Hidden => (0.0, true, false, CrabMood::Neutral, CrabActivity::Idle),
+        CrabState::Peeking { .. } => {
+            let mood = if blink_now { CrabMood::Blink } else { CrabMood::GlanceRight };
+            let bob = if !reduced && ((t * 2.0) as i32) % 2 == 0 { 1.0 } else { 0.0 };
+            (bob, true, false, mood, CrabActivity::UserTyping)
+        }
+        CrabState::Entering { .. } | CrabState::Leaving { .. } => {
+            let bob = if ((t * 11.0) as i32) % 2 == 0 { -2.0 } else { 0.0 };
+            let step = ((t * 11.0) as i32) % 2 == 0;
+            (bob, step, false, CrabMood::Neutral, CrabActivity::Idle)
+        }
+        CrabState::Celebrating { started, .. } => {
+            let ce = ((now - started).max(0.0)) as f32;
+            let hop_wave = (ce * 7.0).sin().max(0.0);
+            (-(hop_wave * 4.0).round(), true, false, CrabMood::HappyFlag, CrabActivity::Idle)
+        }
+        CrabState::Errored { .. } => (0.0, true, false, CrabMood::ErrorDizzy, CrabActivity::Idle),
+        CrabState::Active { activity, switched_at, .. } => {
+            let gliding = !reduced && (now - switched_at) < 0.28 && (state::prop_x(width) > 0.0);
+            match activity {
+                CrabActivity::Forging => {
+                    let phase = if reduced { 0.5 } else { (t * 2.8) % 1.0 };
+                    let strike = phase > 0.55;
+                    let step = !gliding || ((t * 11.0) as i32) % 2 == 0;
+                    let mood = if strike { CrabMood::Straining } else if blink_now { CrabMood::Blink } else { CrabMood::Neutral };
+                    (if strike { 1.0 } else { 0.0 }, step, !strike, mood, activity)
+                }
+                CrabActivity::RunningShell => {
+                    let tap = !reduced && ((t * 8.0) as i32) % 2 == 0;
+                    let mood = if ((t * 0.6) % 1.0) > 0.72 { CrabMood::Straining } else if blink_now { CrabMood::Blink } else { CrabMood::Neutral };
+                    (if tap { -1.0 } else { 0.0 }, true, tap, mood, activity)
+                }
+                CrabActivity::Reading => {
+                    let look_r = ((t * 2.4) as i32) % 2 == 0;
+                    let step = ((t * 6.0) as i32) % 2 == 0;
+                    let mood = if blink_now { CrabMood::Blink } else if look_r { CrabMood::GlanceRight } else { CrabMood::GlanceLeft };
+                    (0.0, step, false, mood, activity)
+                }
+                CrabActivity::Searching => {
+                    let step = ((t * 10.0) as i32) % 2 == 0;
+                    let look_r = (t * 1.4).cos() >= 0.0;
+                    let bob = if ((t * 10.0) as i32) % 2 == 0 { -2.0 } else { 0.0 };
+                    let mood = if blink_now { CrabMood::Blink } else if look_r { CrabMood::GlanceRight } else { CrabMood::GlanceLeft };
+                    (bob, step, false, mood, activity)
+                }
+                CrabActivity::Thinking => {
+                    let bob = if !reduced && ((t * 1.8) as i32) % 2 == 0 { -1.0 } else { 0.0 };
+                    let mood = if blink_now { CrabMood::Blink } else { CrabMood::GlanceUp };
+                    (bob, true, false, mood, activity)
+                }
+                CrabActivity::Compacting => {
+                    let pulse = !reduced && ((t * 7.0) as i32) % 2 == 0;
+                    (if pulse { 1.0 } else { 0.0 }, true, pulse, CrabMood::Straining, activity)
+                }
+                CrabActivity::Subagents(_) => {
+                    let wave = !reduced && ((t * 4.0) as i32) % 2 == 0;
+                    (0.0, true, wave, if blink_now { CrabMood::Blink } else { CrabMood::Neutral }, activity)
+                }
+                CrabActivity::WaitingUser => {
+                    let bob = if !reduced && ((t * 1.8) as i32) % 2 == 0 { -1.0 } else { 0.0 };
+                    let mood = if blink_now { CrabMood::Blink } else { CrabMood::Neutral };
+                    (bob, true, false, mood, activity)
+                }
+                CrabActivity::Idle | CrabActivity::UserTyping => (0.0, true, false, CrabMood::Neutral, activity),
+            }
+        }
+    }
+}
+
+fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
+    let now = slot.now_seen.get().max(*s.clock);
+    let base = slot.started.get().unwrap_or(now);
+    let t = (now - base).max(0.0) as f32;
+    let reduced = s.effective_reduced_motion_now();
+    let (activity, attention, _) = detect_activity(s);
+    let state = slot.crab.get();
+    let celebrating = matches!(state, CrabState::Celebrating { .. });
+    let errored = matches!(state, CrabState::Errored { .. });
+
+    let mut shape = Shape::new().view_box(width, MEADOW_H);
+    shape = draw_grass_back(shape, width, if reduced { 0.0 } else { t }, p.dark);
+    shape = draw_fireflies(shape, width, if reduced { 0.0 } else { t }, activity, celebrating, p.dark);
+
+    if state != CrabState::Hidden {
+        let mut x = crab_x(state, now, width, if reduced { 0.0 } else { t });
+        if errored && !reduced {
+            x += ((t * 28.0).sin() * 2.0).round();
+        }
+        let (walk_bob, step_frame, flex_arms, mood, cur_act) = pose_for_state(state, now, t, width, reduced);
+        let oy = (MEADOW_H - 4.0 - 13.0) + walk_bob;
+
+        if matches!(state, CrabState::Active { activity: CrabActivity::Forging, .. }) {
+            shape = draw_anvil_forge(shape, x, width, if reduced { 0.5 } else { t }, reduced);
+        } else if matches!(state, CrabState::Active { activity: CrabActivity::RunningShell, .. }) {
+            shape = draw_terminal_prop(shape, x, width, if reduced { 0.0 } else { t }, p.dark);
+        } else if let CrabState::Active { activity: CrabActivity::Subagents(n), .. } = state {
+            shape = draw_mini_helpers(shape, n, width, if reduced { 0.0 } else { t });
+        }
+
+        shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, cur_act, state, if reduced { 0.0 } else { t }, reduced, p.dark);
+    }
+
+    let meadow_canvas = canvas(shape).key("sidebar-meadow-canvas").w(width).h(MEADOW_H).clip_soft(0.0);
+
+    let (status_dot, status_label) = if attention {
+        (hex("#ece2a8"), Some("?"))
+    } else if errored {
+        (hex("#e57373"), Some("!"))
+    } else if celebrating {
+        (hex("#f5ba56"), Some("done"))
+    } else if activity == CrabActivity::Forging {
+        (hex("#f5ba56"), activity.badge_label())
+    } else if activity.is_work() {
+        (p.success, activity.badge_label())
+    } else {
+        (p.icon_faint, None)
+    };
+
+    let hairline = el().key("anvil-brand-hairline").w(width).h(1.0).fill(p.border);
+
+    let brand_bar = row()
+        .key("sidebar-anvil-brand")
+        .w(width)
+        .h(BRAND_H)
+        .px(12.0)
+        .gap(8.0)
+        .center_y()
+        .fill(p.bg_deep)
+        .child(mini_anvil_icon())
+        .child(text("Anvil Code").font(TextStyle::new(12.5, 530.0).lh(16.0)).color(p.text))
+        .child(spacer())
+        .children(status_label.map(|lbl| {
+            let lbl_col = if attention { hex("#ece2a8") } else if errored { hex("#e57373") } else { p.v1_text_weak };
+            text(lbl).font(TextStyle::new(11.0, 500.0).lh(14.0)).color(lbl_col)
+        }))
+        .child(el().key("anvil-status-dot").size(6.0, 6.0).radius(3.0).fill(status_dot));
+
+    col().key("sidebar-meadow-inner").w(width).child(meadow_canvas).child(hairline).child(brand_bar)
+}
+
+/// Renders the bottom-left pixel meadow, fireflies, context-linked mascot, and Anvil Code brand bar.
+pub(super) fn footer(s: &App, _p: &Pal, width: f32, peek_shown: bool) -> El {
+    let Some(slot) = s.kernel.slots.try_untracked(&MEADOW) else {
+        return el().key("sidebar-meadow-empty");
+    };
+    slot.width.set(width);
+    let region = &slot.region;
+    let mounted = el()
+        .key("sidebar-meadow-region")
+        .w(width)
+        .retained(region, move |s: &App, cx: &mut Cx<App>| {
+            let wp = crate::view::WindowPalette::sync_retained(s, cx);
+            let slot = s.kernel.slots.untracked(&MEADOW);
+            build_scene(s, &wp, slot, slot.width.get())
+        });
+    el()
+        .key("sidebar-meadow-wrap")
+        .w_full()
+        .pr(if peek_shown { super::GAP_ROOM } else { 0.0 })
+        .child(mounted)
+}
