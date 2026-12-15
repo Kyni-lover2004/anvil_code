@@ -72,7 +72,7 @@ const layer = Layer.effectDiscard(
         ...fields,
         sessionID: session.id,
         directory: session.location.directory,
-        title: session.title || "OpenCode",
+        title: session.title || "Anvil Code",
       }
       const borrow = yield* Scope.make()
       const services = yield* locations.contextEffectOption(session.location).pipe(

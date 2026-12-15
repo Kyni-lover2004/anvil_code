@@ -18,7 +18,7 @@ const MAX_THEMES_JSON_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Inline default (`oc-2`) overlay tokens so Frame 1 renders exact syntax/v1 colours without
 /// fetching the 332 KiB bundled theme catalog.
-const DEFAULT_OC2_JSON: &str = r##"{"id":"oc-2","name":"OpenCode","light":{"text-stronger":"#171717ff","text-strong":"#171717ff","text-base":"#6f6f6fff","text-weak":"#8f8f8fff","background-stronger":"#fcfcfcff","surface-raised-stronger-non-alpha":"#ffffffff","surface-raised-base-hover":"#edededff","icon-base":"#8f8f8fff","icon-weak-base":"#c7c7c7ff","icon-warning-base":"#f9b13fff","icon-interactive-base":"#054dfdff","syntax-comment":"#5c5c5cff","syntax-string":"#198b43ff","syntax-keyword":"#c83d8bff","syntax-primitive":"#c83d8bff","syntax-property":"#d16427ff","syntax-type":"#5230c2ff","syntax-constant":"#007b80ff","syntax-punctuation":"#6f6f6fff","syntax-operator":"#6f6f6fff","syntax-regexp":"#6f6f6fff","syntax-info":"#8c1896ff","syntax-variable":"#171717ff","syntax-diff-add":"#198b43ff","syntax-diff-delete":"#b82d35ff"},"dark":{"text-stronger":"#edededff","text-strong":"#edededff","text-base":"#a0a0a0ff","text-weak":"#707070ff","background-stronger":"#151515ff","surface-raised-stronger-non-alpha":"#191919ff","surface-raised-base-hover":"#282828ff","icon-base":"#7e7e7eff","icon-weak-base":"#343434ff","icon-warning-base":"#c78b05ff","icon-interactive-base":"#1456f7ff","syntax-comment":"#aeaeaeff","syntax-string":"#96e3a6ff","syntax-keyword":"#f799c6ff","syntax-primitive":"#f799c6ff","syntax-property":"#ffc1a4ff","syntax-type":"#9e99f7ff","syntax-constant":"#93e9f6ff","syntax-punctuation":"#707070ff","syntax-operator":"#707070ff","syntax-regexp":"#a0a0a0ff","syntax-info":"#facffeff","syntax-variable":"#edededff","syntax-diff-add":"#6bd586ff","syntax-diff-delete":"#f17471ff"}}"##;
+const DEFAULT_OC2_JSON: &str = r##"{"id":"oc-2","name":"Anvil Code","light":{"text-stronger":"#171717ff","text-strong":"#171717ff","text-base":"#6f6f6fff","text-weak":"#8f8f8fff","background-stronger":"#fcfcfcff","surface-raised-stronger-non-alpha":"#ffffffff","surface-raised-base-hover":"#edededff","icon-base":"#8f8f8fff","icon-weak-base":"#c7c7c7ff","icon-warning-base":"#f9b13fff","icon-interactive-base":"#054dfdff","syntax-comment":"#5c5c5cff","syntax-string":"#198b43ff","syntax-keyword":"#c83d8bff","syntax-primitive":"#c83d8bff","syntax-property":"#d16427ff","syntax-type":"#5230c2ff","syntax-constant":"#007b80ff","syntax-punctuation":"#6f6f6fff","syntax-operator":"#6f6f6fff","syntax-regexp":"#6f6f6fff","syntax-info":"#8c1896ff","syntax-variable":"#171717ff","syntax-diff-add":"#198b43ff","syntax-diff-delete":"#b82d35ff"},"dark":{"text-stronger":"#edededff","text-strong":"#edededff","text-base":"#a0a0a0ff","text-weak":"#707070ff","background-stronger":"#151515ff","surface-raised-stronger-non-alpha":"#191919ff","surface-raised-base-hover":"#282828ff","icon-base":"#7e7e7eff","icon-weak-base":"#343434ff","icon-warning-base":"#c78b05ff","icon-interactive-base":"#1456f7ff","syntax-comment":"#aeaeaeff","syntax-string":"#96e3a6ff","syntax-keyword":"#f799c6ff","syntax-primitive":"#f799c6ff","syntax-property":"#ffc1a4ff","syntax-type":"#9e99f7ff","syntax-constant":"#93e9f6ff","syntax-punctuation":"#707070ff","syntax-operator":"#707070ff","syntax-regexp":"#a0a0a0ff","syntax-info":"#facffeff","syntax-variable":"#edededff","syntax-diff-add":"#6bd586ff","syntax-diff-delete":"#f17471ff"}}"##;
 
 /// Bundled non-default theme `(id, name)` headers in `themes.json` picker order so saved theme
 /// preferences and the Appearance picker render immediately while tokens stay unloaded.
@@ -163,7 +163,7 @@ fn default_oc2_tokens() -> Tokens {
 pub(super) fn initial_desktop() -> Vec<Arc<Info>> {
     std::iter::once(Arc::new(Info {
         id: DEFAULT.into(),
-        name: "OpenCode".into(),
+        name: "Anvil Code".into(),
         plugin_owned: false,
         tokens: default_oc2_tokens(),
     }))
@@ -314,7 +314,7 @@ fn parse_fetched(raw: Arc<str>) -> Option<Vec<Arc<Info>>> {
     Some(
         std::iter::once(Arc::new(Info {
             id: DEFAULT.into(),
-            name: "OpenCode".into(),
+            name: "Anvil Code".into(),
             plugin_owned: false,
             tokens: default,
         }))

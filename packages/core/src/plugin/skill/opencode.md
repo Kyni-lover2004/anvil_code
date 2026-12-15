@@ -1,6 +1,6 @@
 # Anvil Code
 
-Index of Anvil Code (OpenCode V2 engine) concepts. Fetch <https://opencode.ai/docs/> or <https://opencode.ai/docs/llms.txt> as source of truth before answering or editing config. Answer for V2; check <https://opencode.ai/v1/docs/> only for V1 questions or migrations, and never emit deprecated fields.
+Index of Anvil Code (V2 runtime) concepts. Fetch <https://opencode.ai/docs/> or <https://opencode.ai/docs/llms.txt> as source of truth before answering or editing config. Answer for V2; check <https://opencode.ai/v1/docs/> only for V1 questions or migrations, and never emit deprecated fields.
 
 ## [CLI](https://opencode.ai/docs/cli)
 
