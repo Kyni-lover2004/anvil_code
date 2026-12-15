@@ -10,8 +10,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod agent_flags;
-pub use agent_flags::AgentFlags;
 pub mod host;
 mod mode_card;
 pub mod new_navigation;
@@ -160,8 +158,6 @@ pub struct Settings {
     pub start_in: StartIn,
     /// Which checkout of the current project a new session uses (`workspaces.worktree`).
     pub worktree: Worktree,
-    /// Anvil Code agent capability flags enabled by default and synced to the server.
-    pub agent_flags: AgentFlags,
     /// Where each project's last session started (`workspaces.lastUsed`): `"default"` (its main
     /// checkout or an existing worktree) or `"workspace"` (a new worktree).
     pub last_used: BTreeMap<String, String>,
@@ -262,7 +258,6 @@ impl Default for Settings {
             language: None,
             start_in: StartIn::default(),
             worktree: Worktree::default(),
-            agent_flags: AgentFlags::default(),
             last_used: BTreeMap::new(),
             follow_up: FollowUp::default(),
             question_submit: QuestionSubmitKey::default(),
@@ -300,7 +295,6 @@ impl Settings {
             m.insert("backgroundNoticeShown".into(), json!(self.background_notice_shown));
             m.insert("disableLocalServer".into(), json!(self.disable_local_server));
             if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
-            m.insert("agentFlags".into(), self.agent_flags.to_json());
             if let Some(on) = self.question_composer { m.insert("questionComposer".into(), json!(on)); }
             if let Some(on) = self.sidebar_sections { m.insert("sidebarSections".into(), json!(on)); }
             if let Some(on) = self.smooth_timeline { m.insert("smoothTimelineV2".into(), json!(on)); }
@@ -476,7 +470,6 @@ impl Settings {
             wrap_code_blocks: v["wrapCodeBlocks"].as_bool().unwrap_or(false),
             scroll_to_bottom_on_submit: v["scrollToBottomOnSubmit"].as_bool().unwrap_or(d.scroll_to_bottom_on_submit),
             file_links: FileLinks::parse(v["fileLinks"].as_str()),
-            agent_flags: AgentFlags::from_json(&v["agentFlags"]),
             new_navigation: new_navigation::NavigationSettings::from_json(
                 if v["newNavigation"].is_object() { &v["newNavigation"] } else { &v["navigation"] },
             ),

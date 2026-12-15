@@ -688,7 +688,7 @@ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, 
     }
     let state = if isolated { crate::dirs::data()? } else { service::state_dir_with(var)? };
     let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|v| v == "local");
-    let name = if local { "service-local.json" } else { "service.json" };
+    let name = if local { "service-local.json" } else if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop") { "service-anvil.json" } else { "service.json" };
     Some(state.join("opencode").join(name))
 }
 

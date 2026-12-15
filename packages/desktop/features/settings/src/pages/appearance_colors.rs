@@ -7,7 +7,7 @@ use opencode_ui::anvil_colors::{
 };
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
-use rune::{Color, Cursor, El, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Color, El, TextStyle, Tx, col, el, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::host::SettingsHost;
@@ -83,7 +83,6 @@ fn swatch_row<H: SettingsHost + 'static>(
             .size(28.0, 28.0)
             .radius(8.0)
             .center()
-            .cursor(Cursor::Pointer)
             .fill(if selected { p.layer2 } else { p.bg_base })
             .border(
                 if selected { 1.5 } else { 0.5 },
@@ -118,7 +117,6 @@ fn swatch_row<H: SettingsHost + 'static>(
                 .px(7.0)
                 .radius(5.0)
                 .center()
-                .cursor(Cursor::Pointer)
                 .fill(p.layer2)
                 .border(0.5, p.border)
                 .hover(p.hover)

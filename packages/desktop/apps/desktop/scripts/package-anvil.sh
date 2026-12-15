@@ -19,7 +19,7 @@ export OPENCODE_RUNE_WINDOW_TITLE="${OPENCODE_RUNE_WINDOW_TITLE:-Anvil Code}"
 export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
 
 cd "$REPO_DIR/packages/cli"
-OPENCODE_CHANNEL="${OPENCODE_RUNE_BUILD_CHANNEL:-stable}" OPENCODE_VERSION="$CLI_VERSION" bun run script/build.ts --single --skip-install --skip-web-ui --skip-ripgrep
+OPENCODE_CHANNEL="anvil" OPENCODE_VERSION="$CLI_VERSION" bun run script/build.ts --single --skip-install --skip-web-ui --skip-ripgrep
 CLI_BIN="$REPO_DIR/packages/cli/dist/cli-darwin-$(uname -m | sed 's/aarch64/arm64/;s/x86_64/x64/')/bin/opencode"
 
 cd "$DESKTOP_DIR"
@@ -29,11 +29,9 @@ BIN_DIR="$DESKTOP_DIR/target/$PROFILE"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_DIR/opencode-desktop" "$APP_DIR/Contents/MacOS/opencode-desktop"
 cp "$ICON_SRC" "$APP_DIR/Contents/Resources/icon.icns"
-if [[ -f "$CLI_BIN" ]]; then
-  cp "$CLI_BIN" "$APP_DIR/Contents/Resources/opencode-cli"
-  chmod 755 "$APP_DIR/Contents/Resources/opencode-cli"
-  printf '%s\n' "$CLI_VERSION" > "$APP_DIR/Contents/Resources/opencode-cli.version"
-fi
+cp "$CLI_BIN" "$APP_DIR/Contents/Resources/opencode-cli"
+chmod 755 "$APP_DIR/Contents/Resources/opencode-cli"
+printf '%s\n' "$CLI_VERSION" > "$APP_DIR/Contents/Resources/opencode-cli.version"
 
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

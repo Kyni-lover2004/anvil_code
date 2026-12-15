@@ -1,12 +1,4 @@
 {
-  "anvil.settings.experimental.agentFlags.codeModeAgents.description": "Включает полный Code Mode, запуск субагентов через agent() и llm() со схемами, SQLite-память REPL, wait и таймауты shell.",
-  "anvil.settings.experimental.agentFlags.codeModeAgents.title": "Полный Code Mode и оркестрация агентов",
-  "anvil.settings.experimental.agentFlags.homeMemory.description": "Постоянная память агента между проектами (memory/, docs/, scripts/) и автогенерация скиллов.",
-  "anvil.settings.experimental.agentFlags.homeMemory.title": "Долгая память между проектами (home_memory)",
-  "anvil.settings.experimental.agentFlags.sessionSearch.description": "Полнотекстовый поиск по прошлым сессиям (sqlite_fts) и кросс-сессионные инструменты агента.",
-  "anvil.settings.experimental.agentFlags.sessionSearch.title": "Поиск по сессиям и кросс-сессионные инструменты",
-  "anvil.settings.experimental.agentFlags.todo.description": "Встроенный чеклист шагов агента (todowrite) прямо в панели задачи.",
-  "anvil.settings.experimental.agentFlags.todo.title": "Чеклист задач агента (todowrite)",
   "command.agent.cycle": "Следующий агент",
   "command.agent.cycle.description": "Переключиться к следующему агенту",
   "command.agent.cycle.reverse": "Предыдущий агент",

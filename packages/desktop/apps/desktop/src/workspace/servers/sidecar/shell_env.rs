@@ -96,8 +96,10 @@ fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
     env.insert("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY".into(), "true".into());
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
-    let flags = crate::settings::agent_flags::opencode_flags_env(env.get("OPENCODE_FLAGS").map(String::as_str));
-    env.insert("OPENCODE_FLAGS".into(), flags);
+    if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop") {
+        // Keep user's projects/sessions in opencode.db instead of an isolated channel DB.
+        env.insert("OPENCODE_DISABLE_CHANNEL_DB".into(), "1".into());
+    }
 
     if isolated && let Some(data) = crate::dirs::data() {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());

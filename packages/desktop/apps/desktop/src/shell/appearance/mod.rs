@@ -216,7 +216,6 @@ pub(crate) fn warm_launch_theme() {
     if let Some(s) = saved.as_ref() {
         crate::themes::set_folder_color(&s.folder_color);
         crate::themes::set_accent_color(&s.accent_color);
-        s.agent_flags.sync_active();
     }
     match scheme {
         crate::settings::Scheme::Dark => {

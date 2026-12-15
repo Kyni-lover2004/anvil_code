@@ -37,12 +37,6 @@ export const Input = Schema.Struct({
   limit: FileSystem.GrepInput.fields.limit.annotate({
     description: `Maximum number of matching lines to return (default: ${FileSystem.DEFAULT_SEARCH_LIMIT})`,
   }),
-  outputMode: Schema.optionalKey(Schema.Literals(["content", "files_only", "count"])).annotate({
-    description: "Show matching lines (default), matching file paths, or match counts per file.",
-  }),
-  beforeContext: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(20))),
-  afterContext: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(20))),
-  context: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(20))),
 })
 
 export const Output = Schema.Array(FileSystem.Match)
@@ -59,29 +53,7 @@ const notice = (shown: number) =>
   `(Results are truncated: showing first ${shown} results. Consider using a more specific path or pattern.)`
 
 // Shows whole matches up to the tool output byte limit, leaving room for the truncation notice.
-const render = (
-  matches: EncodedOutput,
-  truncated: boolean,
-  maxBytes = ToolOutput.MAX_BYTES,
-  mode: "content" | "files_only" | "count" = "content",
-  contexts: ReadonlyMap<string, string> = new Map(),
-) => {
-  if (mode !== "content") {
-    const counts = new Map<string, number>()
-    for (const match of matches) counts.set(match.entry.path, (counts.get(match.entry.path) ?? 0) + 1)
-    const lines: string[] = []
-    let bytes = 0
-    for (const [file, count] of counts) {
-      const line = mode === "count" ? `${file}: ${count}` : file
-      const size = Buffer.byteLength(line) + 1
-      if (bytes + size > maxBytes - Buffer.byteLength(notice(matches.length)) - 2) break
-      lines.push(line)
-      bytes += size
-    }
-    const cut = truncated || lines.length < counts.size
-    if (cut) lines.push(notice(matches.length))
-    return { content: lines.join("\n") || "No matches found", truncated: cut }
-  }
+const render = (matches: EncodedOutput, truncated: boolean, maxBytes = ToolOutput.MAX_BYTES) => {
   const lines = matches.length === 0 ? ["No matches found"] : [`Found ${matches.length} matches`]
   const budget = maxBytes - Buffer.byteLength(`\n\n${notice(matches.length)}`)
   let bytes = Buffer.byteLength(lines[0]!)
@@ -90,8 +62,6 @@ const render = (
   for (const match of matches) {
     const next = current === match.entry.path ? [] : [...(current ? [""] : []), `${match.entry.path}:`]
     next.push(`  Line ${match.line}${note(match)}: ${match.text}`)
-    const context = contexts.get(`${match.entry.path}:${match.line}`)
-    if (context) next.push(context)
     const size = next.reduce((total, line) => total + Buffer.byteLength(line) + 1, 0)
     if (bytes + size > budget) break
     bytes += size
@@ -123,7 +93,7 @@ export const Plugin = {
           name,
           options: { codemode: false },
           description:
-            "Search file contents with ripgrep. Returns matching lines with optional surrounding context, file paths only, or counts per file. Narrow searches with `path` or `include`.",
+            "Search file contents using ripgrep's regular expression syntax or literal text matching. Use it to locate specific code, symbols, or text patterns, and narrow searches with `path` or `include`. Returns matching file paths, line numbers, and line previews.",
           input: Input,
           output: Output,
           execute: (input, context) =>
@@ -142,10 +112,6 @@ export const Plugin = {
                   literal: input.literal,
                   caseSensitive: input.caseSensitive,
                   limit: input.limit,
-                  outputMode: input.outputMode,
-                  beforeContext: input.beforeContext,
-                  afterContext: input.afterContext,
-                  context: input.context,
                 },
                 ...Permission.invocation(context),
               })
@@ -164,41 +130,6 @@ export const Plugin = {
                   limit,
                 }),
               )
-              const before = input.beforeContext ?? input.context ?? 0
-              const after = input.afterContext ?? input.context ?? 0
-              const contexts = new Map<string, string>()
-              if ((before || after) && (input.outputMode === undefined || input.outputMode === "content")) {
-                const files = new Map<string, number[]>()
-                for (const match of result.items) {
-                  const lines = files.get(match.entry.path) ?? []
-                  lines.push(match.line)
-                  files.set(match.entry.path, lines)
-                }
-                for (const [file, lines] of files) {
-                  const absolute = path.resolve(cwd, file)
-                  const readable = yield* permission.allows({
-                    action: "read",
-                    resources: [absolute],
-                    save: ["*"],
-                    ...Permission.invocation(context),
-                  })
-                  if (!readable) continue
-                  const probe = yield* target.environment.files.read(absolute, { offset: 0, length: 0 })
-                  // Context is bounded to files small enough to inspect without unbounded memory usage.
-                  if (probe.info.size > 1024 * 1024) continue
-                  const data = yield* target.environment.files.read(absolute)
-                  const text = new TextDecoder().decode(data.bytes).split(/\r?\n/)
-                  for (const line of lines) {
-                    const adjacent = [
-                      ...Array.from({ length: Math.min(before, line - 1) }, (_, i) =>
-                        line - Math.min(before, line - 1) + i,
-                      ),
-                      ...Array.from({ length: Math.min(after, text.length - line) }, (_, i) => line + i + 1),
-                    ].map((number) => `  ${number}: ${text[number - 1]?.slice(0, Ripgrep.MAX_LINE_CHARS) ?? ""}`)
-                    contexts.set(`${absolute}:${line}`, adjacent.join("\n"))
-                  }
-                }
-              }
               return {
                 matches: result.items.map((match) =>
                   FileSystem.Match.make({
@@ -211,7 +142,6 @@ export const Plugin = {
                 ),
                 truncated: result.truncated,
                 maxBytes: Config.latest(yield* config.entries(), "tool_output")?.max_bytes,
-                contexts,
               }
             }).pipe(
               Effect.map((result) => {
@@ -222,8 +152,6 @@ export const Plugin = {
                   })),
                   result.truncated,
                   result.maxBytes,
-                  input.outputMode,
-                  result.contexts,
                 )
                 return {
                   output: result.matches,

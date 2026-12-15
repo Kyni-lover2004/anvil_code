@@ -214,39 +214,6 @@ describe("WebSearchTool registration", () => {
     }),
   )
 
-  it.effect("filters results by the requested domains and passes the lists to the search", () =>
-    Effect.gen(function* () {
-      const fixture = yield* setup
-      fixture.results = [
-        { url: "https://example.com/guide", title: "Guide", content: "guide", time: {} },
-        { url: "https://docs.example.com/reference", title: "Reference", content: "reference", time: {} },
-        { url: "https://other.dev/intro", title: "Intro", content: "intro", time: {} },
-      ]
-      yield* fixture.websearch.select(WebSearch.ID.make("exa"))
-
-      const result = yield* executeTool(fixture.registry, {
-        sessionID,
-        ...toolIdentity,
-        call: {
-          type: "tool-call",
-          id: "call-domains",
-          name: "websearch",
-          input: { query: "domains", allowedDomains: ["example.com"], blockedDomains: ["docs.example.com"] },
-        },
-      })
-
-      expect(result).toMatchObject({
-        status: "completed",
-        output: [{ url: "https://example.com/guide", title: "Guide", content: "guide" }],
-      })
-      expect(fixture.websearch.queries.at(-1)).toEqual({
-        query: "domains",
-        allowedDomains: ["example.com"],
-        blockedDomains: ["docs.example.com"],
-      })
-    }),
-  )
-
   it.effect("asks once and uses the default provider when web search is first enabled", () =>
     Effect.gen(function* () {
       const fixture = yield* setup

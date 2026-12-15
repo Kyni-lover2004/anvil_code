@@ -34,8 +34,6 @@ test("model-written aliases decode to canonical desktop actions; conflicting cho
 
 test("built-in browser skill uses a virtual skill:// URI", () => {
   expect(String(BrowserSkill.info.path)).toBe("skill://browser/SKILL.md")
-  expect(BrowserSkill.info.content).toContain("Anvil Code desktop app")
-  expect(BrowserSkill.info.content).not.toContain("OpenCode desktop app")
 })
 
 test("URL normalization refuses extension pages, which would run with the extension's privileges", () => {

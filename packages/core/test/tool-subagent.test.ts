@@ -5,7 +5,6 @@ import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
 import path from "path"
 import { Money } from "@opencode/schema/money"
-import { WorkspaceID } from "@opencode/schema/workspace-id"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNodePlatform } from "@opencode/core/effect/app-node-platform"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -383,83 +382,6 @@ describe("SubagentTool", () => {
             },
           })
           expect((yield* sessions.list({ parentID: parent.id })).data).toHaveLength(0)
-        }),
-      ),
-    ),
-  )
-
-  it.live("refuses isolation on a follow-up to an existing subagent", () =>
-    tmpdirScoped().pipe(
-      Effect.flatMap((dir) =>
-        Effect.gen(function* () {
-          const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
-          const sessions = yield* Session.Service
-          const parent = yield* sessions.create({ location, model: parentModel })
-          const child = yield* sessions.create({ parentID: parent.id, title: "child" })
-          yield* withSubagent(parent.location)
-          const locations = yield* LocationServiceMap.Service
-          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
-
-          expect(
-            yield* executeTool(registry, {
-              sessionID: parent.id,
-              ...toolIdentity,
-              call: {
-                type: "tool-call",
-                id: "call-subagent-isolate-follow-up",
-                name: SubagentTool.name,
-                input: {
-                  agent: "reviewer",
-                  description: "follow up",
-                  prompt: "review this",
-                  sessionID: child.id,
-                  isolation: "worktree",
-                },
-              },
-            }),
-          ).toEqual({
-            status: "error",
-            error: { type: "tool.execution", message: "isolation can only be set when creating a new subagent" },
-          })
-        }),
-      ),
-    ),
-  )
-
-  it.live("refuses worktree isolation when the parent session lives in a workspace", () =>
-    tmpdirScoped().pipe(
-      Effect.flatMap((dir) =>
-        Effect.gen(function* () {
-          const location = Location.Ref.make({
-            directory: AbsolutePath.make(dir.path),
-            workspaceID: WorkspaceID.make("wrk_subagent_isolated"),
-          })
-          const sessions = yield* Session.Service
-          const parent = yield* sessions.create({ location, model: parentModel })
-          yield* withSubagent(parent.location)
-          const locations = yield* LocationServiceMap.Service
-          const registry = yield* Tool.Service.pipe(Effect.provide(locations.get(parent.location)))
-
-          expect(
-            yield* executeTool(registry, {
-              sessionID: parent.id,
-              ...toolIdentity,
-              call: {
-                type: "tool-call",
-                id: "call-subagent-workspace",
-                name: SubagentTool.name,
-                input: {
-                  agent: "reviewer",
-                  description: "workspace review",
-                  prompt: "review this",
-                  isolation: "worktree",
-                },
-              },
-            }),
-          ).toEqual({
-            status: "error",
-            error: { type: "tool.execution", message: "Worktree isolation requires a local git project" },
-          })
         }),
       ),
     ),

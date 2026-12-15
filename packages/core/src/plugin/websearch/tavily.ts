@@ -31,8 +31,6 @@ export const Plugin = WebSearchProvider.definePlugin({
           search_depth: "basic",
           chunks_per_source: 3,
           max_results: 8,
-          ...(input.allowedDomains?.length ? { include_domains: input.allowedDomains } : {}),
-          ...(input.blockedDomains?.length ? { exclude_domains: input.blockedDomains } : {}),
         },
         {
           "User-Agent": App.useragent(ctx.app),

@@ -8,10 +8,9 @@ export * as WriteTool from "./write.js"
 
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { ToolFailure } from "@opencode/ai/effect"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { FileWrite } from "../../file-write.js"
 import { Flag } from "../../flag.js"
-import { Lsp } from "../../lsp.js"
 
 export const name = "write"
 
@@ -29,13 +28,13 @@ export type Output = typeof Output.Type
 /** Deferred write UX integrations remain visible at the model-facing seam. */
 // TODO: Publish watcher/file-edit events after watcher integration exists.
 // TODO: Add snapshots / undo after design exists.
+// TODO: Add LSP notification and diagnostics after LSP runtime exists.
 
 export const Plugin = {
   id: "opencode.tool.write",
   effect: Effect.fn("WriteTool.Plugin")(function* (ctx: Context) {
     const fileWrite = yield* FileWrite.Service
     const flags = yield* Flag.Service
-    const lsp = Option.getOrUndefined(yield* Effect.serviceOption(Lsp.Service))
 
     yield* ctx.tool
       .transform((editor) =>
@@ -56,17 +55,12 @@ export const Plugin = {
           input: Input,
           output: Output,
           execute: (input, context) =>
-            Effect.gen(function* () {
-              const written = yield* fileWrite.write(input, context)
-              // Diagnostics are a report, never a gate: a broken or slow server costs nothing here.
-              const diagnostics = lsp ? yield* lsp.report(written.resolved) : undefined
-              const section = Lsp.section(written.resource, diagnostics ?? [])
-              return {
-                output:
-                  `${written.existed ? "Wrote" : "Created"} file successfully: ${written.resource}` +
-                  (section ? `\n\n${section}` : ""),
-              }
-            }).pipe(Effect.mapError((error) => new ToolFailure({ message: `Unable to write ${input.path}`, error }))),
+            fileWrite.write(input, context).pipe(
+              Effect.map((written) => ({
+                output: `${written.existed ? "Wrote" : "Created"} file successfully: ${written.resource}`,
+              })),
+              Effect.mapError((error) => new ToolFailure({ message: `Unable to write ${input.path}`, error })),
+            ),
         }),
       )
       .pipe(Effect.orDie)

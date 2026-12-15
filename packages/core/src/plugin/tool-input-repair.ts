@@ -26,55 +26,7 @@ const maxDepth = 6
 const aliases = new Map([
   ["bash", "shell"],
   ["Bash", "shell"],
-  ["Read", "read"],
-  ["Edit", "edit"],
-  ["Write", "write"],
-  ["Grep", "grep"],
-  ["Glob", "glob"],
-  ["WebFetch", "webfetch"],
-  ["WebSearch", "websearch"],
-  ["TodoWrite", "todo"],
-  ["MultiEdit", "multi_edit"],
-  ["apply_patch", "patch"],
 ])
-
-const fields = new Map<string, ReadonlyArray<readonly [string, string]>>([
-  ["shell", [["cwd", "workdir"]]],
-  ...["read", "multi_edit", "glob"].map(
-    (name) => [name, [["file_path", "path"]]] as const,
-  ),
-  [
-    "edit",
-    [
-      ["file_path", "path"],
-      ["old_string", "oldString"],
-      ["new_string", "newString"],
-      ["replace_all", "replaceAll"],
-    ],
-  ],
-  ["write", [["file_path", "path"]]],
-  [
-    "grep",
-    [
-      ["file_path", "path"],
-      ["output_mode", "outputMode"],
-      ["before_context", "beforeContext"],
-      ["after_context", "afterContext"],
-      ["-C", "context"],
-    ],
-  ],
-])
-
-const renameFields = (input: unknown, tool: string): unknown => {
-  if (!isRecord(input)) return input
-  let result = input
-  for (const [from, to] of fields.get(tool) ?? []) {
-    if (!Object.hasOwn(result, from) || from === to) continue
-    const { [from]: value, ...rest } = result
-    result = Object.hasOwn(rest, to) ? rest : { ...rest, [to]: value }
-  }
-  return result
-}
 
 export const Plugin = define({
   id: "opencode.tool.input.repair",
@@ -93,10 +45,7 @@ export const Plugin = define({
           if (event.tool === "execute") return
           const tools = event.info ? [] : yield* ctx.tool.list()
           const alias = aliases.get(event.tool)
-          const aliased =
-            alias === undefined || tools.some((tool) => tool.id === event.tool)
-              ? undefined
-              : tools.find((tool) => tool.id === alias)
+          const aliased = alias === undefined ? undefined : tools.find((tool) => tool.id === alias)
           // A call to a Code Mode tool at the top level runs as a Code Mode call; see Tool's snapshot.execute.
           const target =
             aliased ?? tools.find((tool) => tool.id === event.tool || CodeModeTool.qualifiedName(tool) === event.tool)
@@ -105,7 +54,7 @@ export const Plugin = define({
           const called = event.tool
           if (aliased) event.tool = aliased.id
           const schema = definition(tool, event.codemode).inputSchema
-          event.input = renameFields(event.input, event.tool)
+          if (event.tool === "shell") event.input = renameCwd(event.input)
           if (schema.type === "object") event.input = repair(event.input, schema, schema, 0)
           if (!target || !isRecord(event.input)) return
           const input = { ...event.input }
@@ -272,6 +221,14 @@ function repairArray(
             ? typeof repaired === "number" && Number.isFinite(repaired)
             : (type === "string" || type === "boolean") && typeof repaired === type
   return compatible ? [repaired] : value
+}
+
+// Models pass `cwd` for shell's `workdir`, which the closed-object repair would otherwise drop, running the command in
+// the wrong directory. Renamed unless the call passed `workdir` too.
+function renameCwd(input: unknown): unknown {
+  if (!isRecord(input) || !Object.hasOwn(input, "cwd") || Object.hasOwn(input, "workdir")) return input
+  const { cwd, ...rest } = input
+  return { ...rest, workdir: cwd }
 }
 
 function facts(schema: JsonSchema.JsonSchema) {

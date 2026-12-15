@@ -15,7 +15,7 @@ const it = testEffect(TestWebSearch.layer)
 const firstSession = Session.ID.make("ses_search_first")
 const secondSession = Session.ID.make("ses_search_second")
 
-const register = (id: string, results?: readonly WebSearch.Result[]) =>
+const register = (id: string) =>
   Effect.gen(function* () {
     const websearch = yield* WebSearch.Service
     const providerID = WebSearch.ID.make(id)
@@ -29,30 +29,19 @@ const register = (id: string, results?: readonly WebSearch.Result[]) =>
           Effect.gen(function* () {
             calls.push(input)
             if (failure.cause !== undefined) return yield* Effect.fail(failure.cause)
-            return (
-              results ?? [
+            return [
               {
                 url: `https://${id}.example.com`,
                 title: input.query,
                 content: `${id}: ${input.query}`,
                 time: {},
               },
-              ]
-            )
+            ]
           }),
       })
     })
     return { providerID, calls, failure, dispose: registration.dispose }
   })
-
-// One result per shape of a domain rule: bare, subdomain, www-prefixed, foreign, and a lookalike suffix.
-const domainResults: readonly WebSearch.Result[] = [
-  { url: "https://example.com/guide", title: "Guide", content: "guide", time: {} },
-  { url: "https://docs.example.com/reference", title: "Reference", content: "reference", time: {} },
-  { url: "https://www.example.com/home", title: "Home", content: "home", time: {} },
-  { url: "https://other.dev/intro", title: "Intro", content: "intro", time: {} },
-  { url: "https://notexample.com/lookalike", title: "Lookalike", content: "lookalike", time: {} },
-]
 
 describe("WebSearch", () => {
   it.effect("executes an explicit provider without changing the default", () =>
@@ -78,87 +67,6 @@ describe("WebSearch", () => {
       expect((yield* websearch.query({ query: "default" }).pipe(Effect.flip))._tag).toBe("WebSearch.ProviderRequired")
       expect(parallel.calls).toEqual([{ query: "effect" }])
       expect(test.queries).toEqual([{ query: "effect", providerID: parallel.providerID }, { query: "default" }])
-    }),
-  )
-
-  it.effect("keeps only allowed domains and their subdomains", () =>
-    Effect.gen(function* () {
-      const provider = yield* register("exa", domainResults)
-      const websearch = yield* WebSearch.Service
-
-      const response = yield* websearch.query({
-        query: "domains",
-        providerID: provider.providerID,
-        allowedDomains: ["example.com"],
-      })
-
-      expect(response.providerID).toBe(provider.providerID)
-      expect(response.results.map((result) => result.url)).toEqual([
-        "https://example.com/guide",
-        "https://docs.example.com/reference",
-        "https://www.example.com/home",
-      ])
-      // The provider saw the raw request: filtering is a service guarantee, not a provider feature.
-      expect(provider.calls).toEqual([{ query: "domains", allowedDomains: ["example.com"] }])
-    }),
-  )
-
-  it.effect("drops blocked domains and their subdomains", () =>
-    Effect.gen(function* () {
-      const provider = yield* register("exa", domainResults)
-      const websearch = yield* WebSearch.Service
-
-      const response = yield* websearch.query({
-        query: "domains",
-        providerID: provider.providerID,
-        blockedDomains: ["docs.example.com", "other.dev"],
-      })
-
-      expect(response.results.map((result) => result.url)).toEqual([
-        "https://example.com/guide",
-        "https://www.example.com/home",
-        "https://notexample.com/lookalike",
-      ])
-      expect(provider.calls).toEqual([
-        { query: "domains", blockedDomains: ["docs.example.com", "other.dev"] },
-      ])
-    }),
-  )
-
-  it.effect("treats a www-prefixed rule as its bare domain", () =>
-    Effect.gen(function* () {
-      const provider = yield* register("exa", domainResults)
-      const websearch = yield* WebSearch.Service
-
-      const response = yield* websearch.query({
-        query: "domains",
-        providerID: provider.providerID,
-        allowedDomains: ["www.example.com"],
-      })
-
-      expect(response.results.map((result) => result.url)).toEqual([
-        "https://example.com/guide",
-        "https://docs.example.com/reference",
-        "https://www.example.com/home",
-      ])
-      expect(provider.calls).toEqual([{ query: "domains", allowedDomains: ["www.example.com"] }])
-    }),
-  )
-
-  it.effect("filters nothing when the domain lists are empty", () =>
-    Effect.gen(function* () {
-      const provider = yield* register("exa", domainResults)
-      const websearch = yield* WebSearch.Service
-
-      const response = yield* websearch.query({
-        query: "domains",
-        providerID: provider.providerID,
-        allowedDomains: [],
-        blockedDomains: [],
-      })
-
-      expect(response.results).toHaveLength(domainResults.length)
-      expect(provider.calls).toEqual([{ query: "domains", allowedDomains: [], blockedDomains: [] }])
     }),
   )
 

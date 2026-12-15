@@ -47,17 +47,6 @@ export function needsPassword(bytes: Uint8Array) {
   return !check.equals(user.subarray(0, 16))
 }
 
-/**
- * Whether the PDF carries an /Encrypt dictionary at all, including permissions-only encryption that opens
- * without a password. Page surgery needs raw content streams, so any encryption is a stop, not just a
- * password the reader could still ask for.
- */
-export function isEncrypted(bytes: Uint8Array) {
-  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (buffer.indexOf("/Encrypt") === -1) return false
-  return encryptDictionary(buffer.toString("latin1")) !== undefined
-}
-
 /** Algorithm 2 of ISO 32000-1, for the empty password. */
 function fileKey(input: {
   owner: Buffer

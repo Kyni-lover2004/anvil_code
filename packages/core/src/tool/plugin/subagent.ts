@@ -45,9 +45,6 @@ export const Input = Schema.Struct({
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
     description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
   }),
-  isolation: Schema.optionalKey(Schema.Literal("worktree")).annotate({
-    description: "Create a separate git worktree for a new subagent session. The worktree remains available after the agent finishes; follow-ups reuse it.",
-  }),
 })
 
 export const Output = Schema.Struct({
@@ -134,10 +131,6 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
-              if (existing !== undefined && input.isolation !== undefined)
-                return yield* new ToolFailure({ message: "isolation can only be set when creating a new subagent" })
-              if (input.isolation === "worktree" && parent.location.workspaceID !== undefined)
-                return yield* new ToolFailure({ message: "Worktree isolation requires a local git project" })
               const override = input.model === undefined ? undefined : yield* resolveModel(input.model)
               // Continuing with a different agent switches the child, mirroring create semantics
               // where an explicit model wins over the agent's configured model, which wins over the inherited one.
@@ -160,19 +153,14 @@ export const Plugin = {
                   ? Model.Ref.make({ id: parent.model.id, providerID: parent.model.providerID })
                   : parent.model
               const model = override ?? agent.model ?? inherited
-              const isolated = input.isolation === "worktree"
-                ? yield* ctx.worktree
-                    .create({ projectID: ctx.location.project.id, name: `agent-${crypto.randomUUID().slice(0, 12)}` })
-                    .pipe(Effect.mapError((error) => new ToolFailure({ message: "Unable to create subagent worktree", error })))
-                : undefined
               const child =
                 existing ??
                 (yield* sessions
-                   .create({
-                     parentID: context.sessionID,
-                     title: input.description,
-                     agent: agent.id,
-                     model,
+                  .create({
+                    parentID: context.sessionID,
+                    title: input.description,
+                    agent: agent.id,
+                    model,
                   })
                   .pipe(
                     Effect.mapError(
@@ -185,13 +173,7 @@ export const Plugin = {
                           error,
                         }),
                     ),
-                   ))
-              if (isolated)
-                yield* sessions.move({ sessionID: child.id, directory: isolated.directory }).pipe(
-                  Effect.mapError(
-                    (error) => new ToolFailure({ message: `Unable to move subagent into ${isolated.directory}`, error }),
-                  ),
-                )
+                  ))
 
               // A child that is not draining yet must be admitted without waking: the job's resume
               // owns the start, so the period cannot run before its boundary is registered.

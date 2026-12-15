@@ -22,11 +22,6 @@ export interface Written extends FileMutation.TextWriteResult {
   readonly formatted?: string
 }
 
-/** A whole-file write with the target it resolved, for post-write checks such as language diagnostics. */
-export interface WrittenFile extends Written {
-  readonly resolved: FileAccess.Target
-}
-
 export interface Interface {
   /** Resolve a file to write and obtain external-directory approval. */
   readonly target: (
@@ -44,12 +39,12 @@ export interface Interface {
     target: FileAccess.Target,
     content: string,
   ) => Effect.Effect<Written, Environment.NotFound | Environment.WrongKind | Environment.Failed>
-  /** Resolve, approve, write and format a whole file, returning the target it resolved. */
+  /** Resolve, approve, write and format a whole file. */
   readonly write: (
     input: WriteInput,
     context: FileAccess.Invocation,
   ) => Effect.Effect<
-    WrittenFile,
+    Written,
     Environment.NotFound | Environment.WrongKind | Environment.Failed | Permission.Error | SessionErrors.NotFoundError
   >
 }
@@ -102,7 +97,7 @@ const layer = Layer.effect(
           context,
           fileDiff(resolved.resource, current?.text ?? "", Bom.split(input.content).text, current ? "modified" : "added"),
         )
-        return { ...(yield* commit(resolved, input.content)), resolved }
+        return yield* commit(resolved, input.content)
       }).pipe(fileMutation.withLock([resolved]))
     })
 

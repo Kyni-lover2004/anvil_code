@@ -1,12 +1,4 @@
 {
-  "anvil.settings.experimental.agentFlags.codeModeAgents.description": "Run subagents (agent, agent.start, llm), persistent SQLite REPL state, wait, and shell timeouts inside Code Mode execute calls.",
-  "anvil.settings.experimental.agentFlags.codeModeAgents.title": "Full Code Mode & agent orchestration",
-  "anvil.settings.experimental.agentFlags.homeMemory.description": "Keep persistent cross-project notes, docs, scripts, and generated workflow skills across sessions.",
-  "anvil.settings.experimental.agentFlags.homeMemory.title": "Cross-project memory (home_memory)",
-  "anvil.settings.experimental.agentFlags.sessionSearch.description": "Enable full-text search across past sessions (sqlite_fts) and cross-session orchestration tools.",
-  "anvil.settings.experimental.agentFlags.sessionSearch.title": "Session search & cross-session tools",
-  "anvil.settings.experimental.agentFlags.todo.description": "Give agents a structured task checklist (todowrite) directly in the session composer.",
-  "anvil.settings.experimental.agentFlags.todo.title": "Agent task checklist (todowrite)",
   "automations.action": "Action",
   "automations.action.fixInSession": "Fix in session",
   "automations.action.pause": "Pause",

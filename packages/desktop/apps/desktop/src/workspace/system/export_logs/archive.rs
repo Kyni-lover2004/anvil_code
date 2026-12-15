@@ -702,6 +702,7 @@ fn should_skip(file_name: &str) -> bool {
         || lower.ends_with(".sqlite-shm")
         || lower.ends_with(".sqlite-journal")
         || lower == "service.json"
+        || lower == "service-anvil.json"
         || lower == "debug.log"
         || lower == "engine-host.log"
         || lower == "engine-host.prev.log"

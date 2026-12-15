@@ -102,7 +102,7 @@ const SHOWN = [
 ]
 
 const INDEX_HEADER = [
-  "# Anvil Code HTTP API",
+  "# OpenCode HTTP API",
   "",
   'Call any endpoint below from Code Mode with `fetch("opencode:///api/...")`. Each group\'s file lists its parameters, bodies and responses.',
   "",
@@ -112,9 +112,6 @@ const INDEX_HEADER = [
   "- `opencode:///` resolves to the current server and is already authenticated, so requests need no host, port, or `Authorization` header.",
   "",
 ]
-
-// The protocol still carries upstream wording; only the human-facing skill reference is branded.
-const display = (text: string) => text.replaceAll("Opaque to OpenCode", "Opaque to Anvil Code")
 
 const METHODS = ["get", "post", "put", "patch", "delete"]
 // Types written out longer than this list only their field names.
@@ -159,7 +156,7 @@ export async function render(): Promise<Record<string, string>> {
     ...rendered.flatMap(([name, items]) => [
       `## api/${name}.md`,
       "",
-      ...items.map((endpoint) => `- ${heading(endpoint)}: ${display(endpoint.operation.summary ?? "")}`.trimEnd()),
+      ...items.map((endpoint) => `- ${heading(endpoint)}: ${endpoint.operation.summary ?? ""}`.trimEnd()),
       "",
     ]),
   ]
@@ -204,7 +201,7 @@ function renderGroup(name: string, endpoints: ReadonlyArray<Endpoint>, schemas: 
   const format = (schema: Schema | undefined) => formatSchema(schema, schemas, types)
   const sections = endpoints.map((endpoint) => {
     const operation = endpoint.operation
-    const description = display((operation.description ?? operation.summary ?? "").split("Experimental:")[0]!.trim())
+    const description = (operation.description ?? operation.summary ?? "").split("Experimental:")[0]!.trim()
     // Path parameters are named in the path itself, so they're listed only when described.
     const parameters = (operation.parameters ?? []).filter(
       (parameter) => parameter.name !== "location" && (parameter.in === "query" || describe(parameter, schemas)),
@@ -250,7 +247,7 @@ function renderGroup(name: string, endpoints: ReadonlyArray<Endpoint>, schemas: 
           "",
           ...expanded.map(
             ([type, shape]) =>
-              `- \`${type}\`: \`${shape}\`${schemas[type]?.description ? ` ${display(schemas[type]!.description)}` : ""}`,
+              `- \`${type}\`: \`${shape}\`${schemas[type]?.description ? ` ${schemas[type]!.description}` : ""}`,
           ),
         ]
       : []),
@@ -276,7 +273,7 @@ function heading(endpoint: Endpoint) {
 }
 
 function item(name: string, required: boolean, type: string, description: string | undefined) {
-  return `- \`${name}${required ? "" : "?"}: ${type}\`${description ? ` ${display(description)}` : ""}`
+  return `- \`${name}${required ? "" : "?"}: ${type}\`${description ? ` ${description}` : ""}`
 }
 
 const annotationKeys = new Set(["title", "description", "default", "examples"])

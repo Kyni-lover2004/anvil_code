@@ -8,9 +8,8 @@ use rune::{El, Tx, col};
 
 use super::{header, page};
 use crate::host::SettingsHost;
-use crate::jobs::{SettingsJob, SettingsRequest};
 use crate::preferences::{self, ChoiceCurrent, ChoiceWrite, PreferenceKey, PreferencePage, PreferenceRow, RowDescription, map_options};
-use crate::{AgentFlags, Choice as _, Organize, Settings, change_settings, list};
+use crate::{Choice as _, Organize, Settings, change_settings, list};
 
 fn legacy_sidebar(st: &Settings, _: &dyn SettingsHost) -> bool {
     !st.new_navigation_enabled()
@@ -54,18 +53,6 @@ fn pick_organize(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
     change_settings(s, |x| x.sidebar_organize = Organize::parse(Some(id)));
     s.sync_tab_layout(tx);
 }
-
-fn update_agent_flag(s: &mut dyn SettingsHost, edit: fn(&mut AgentFlags, bool), on: bool) {
-    change_settings(s, |x| edit(&mut x.agent_flags, on));
-    let flags = s.settings().agent_flags;
-    flags.sync_active();
-    s.spawn_job(SettingsJob::ActiveServer(SettingsRequest::SetExperimentalFlags { body: flags.patch_payload() }));
-}
-
-fn set_flag_todo(s: &mut dyn SettingsHost, on: bool, _: &mut Tx) { update_agent_flag(s, |f, v| f.todo = v, on); }
-fn set_flag_home_memory(s: &mut dyn SettingsHost, on: bool, _: &mut Tx) { update_agent_flag(s, |f, v| f.home_memory = v, on); }
-fn set_flag_codemode(s: &mut dyn SettingsHost, on: bool, _: &mut Tx) { update_agent_flag(s, |f, v| f.codemode_agents = v, on); }
-fn set_flag_session_search(s: &mut dyn SettingsHost, on: bool, _: &mut Tx) { update_agent_flag(s, |f, v| f.session_search = v, on); }
 
 const fn exp_switch(
     target: &'static str,
@@ -119,42 +106,6 @@ pub const PREFERENCES: &[PreferenceRow] = &[
     exp_switch("settings-snooze-tabs", "snooze-tabs-switch", key!("rune.settings.experimental.row.snoozeTabs.title"), key!("rune.settings.experimental.row.snoozeTabs.description"), Settings::snooze_tabs, |x, on| x.snooze_tabs = Some(on), "snooze later remind hide tabs away come back timer"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
-    PreferenceRow::switch_host_tx(
-        PreferencePage::Experimental,
-        PreferenceKey::new("settings-agent-flag-todo", "agent-flag-todo-switch"),
-        key!("anvil.settings.experimental.agentFlags.todo.title"),
-        key!("anvil.settings.experimental.agentFlags.todo.description"),
-        |s| s.agent_flags.todo,
-        set_flag_todo,
-    )
-    .keywords("todo todowrite checklist planner tasks agent"),
-    PreferenceRow::switch_host_tx(
-        PreferencePage::Experimental,
-        PreferenceKey::new("settings-agent-flag-home-memory", "agent-flag-home-memory-switch"),
-        key!("anvil.settings.experimental.agentFlags.homeMemory.title"),
-        key!("anvil.settings.experimental.agentFlags.homeMemory.description"),
-        |s| s.agent_flags.home_memory,
-        set_flag_home_memory,
-    )
-    .keywords("memory home_memory cross-project notes docs scripts skills"),
-    PreferenceRow::switch_host_tx(
-        PreferencePage::Experimental,
-        PreferenceKey::new("settings-agent-flag-codemode", "agent-flag-codemode-switch"),
-        key!("anvil.settings.experimental.agentFlags.codeModeAgents.title"),
-        key!("anvil.settings.experimental.agentFlags.codeModeAgents.description"),
-        |s| s.agent_flags.codemode_agents,
-        set_flag_codemode,
-    )
-    .keywords("codemode full_codemode subagents llm repl wait timeout"),
-    PreferenceRow::switch_host_tx(
-        PreferencePage::Experimental,
-        PreferenceKey::new("settings-agent-flag-session-search", "agent-flag-session-search-switch"),
-        key!("anvil.settings.experimental.agentFlags.sessionSearch.title"),
-        key!("anvil.settings.experimental.agentFlags.sessionSearch.description"),
-        |s| s.agent_flags.session_search,
-        set_flag_session_search,
-    )
-    .keywords("session search sqlite_fts session_tools history"),
 ];
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {

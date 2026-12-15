@@ -205,17 +205,10 @@ const layer = Layer.effect(
           let cooldown = choice === "random" ? cooldowns.get(provider.id) : undefined
           if (!cooldown || cooldown.until <= (yield* Clock.currentTimeMillis)) {
             attempted.add(provider.id)
-            // Providers see the request, not the selection: providerID never crosses this seam.
-            const request: ProviderInput = {
-              query: input.query,
-              ...(input.allowedDomains === undefined ? {} : { allowedDomains: input.allowedDomains }),
-              ...(input.blockedDomains === undefined ? {} : { blockedDomains: input.blockedDomains }),
-            }
             const result = yield* provider
-              .execute(request)
-              .pipe(Effect.flatMap(decodeResults), Effect.map(filterDomains(request)), Effect.result)
-            if (result._tag === "Success")
-              return new Response({ providerID: provider.id, results: result.success })
+              .execute({ query: input.query })
+              .pipe(Effect.flatMap(decodeResults), Effect.result)
+            if (result._tag === "Success") return new Response({ providerID: provider.id, results: result.success })
             const cause = result.failure
             const error = new RequestError({ providerID: provider.id, cause })
             const now = yield* Clock.currentTimeMillis
@@ -233,35 +226,6 @@ const layer = Layer.effect(
 )
 
 const QUOTA_COOLDOWN = 15 * 60_000
-
-/**
- * A provider without native domain filters still honors them, so the guarantee holds for every provider.
- * A rule matches its domain and its subdomains, with a leading www. dropped.
- */
-const filterDomains =
-  (input: ProviderInput) =>
-  (results: ReadonlyArray<WebSearch.Result>) => {
-    const allowed = input.allowedDomains?.length ? new Set(input.allowedDomains.map(host)) : undefined
-    const blocked = input.blockedDomains?.length ? new Set(input.blockedDomains.map(host)) : undefined
-    if (allowed === undefined && blocked === undefined) return results
-    const allows = (domain: string) =>
-      (allowed === undefined || matches(domain, allowed)) && (blocked === undefined || !matches(domain, blocked))
-    return results.filter((result) => allows(host(result.url)))
-  }
-
-const matches = (domain: string, rules: ReadonlySet<string>) =>
-  [...rules].some((rule) => domain === rule || domain.endsWith(`.${rule}`))
-
-/** The hostname of a URL or bare domain, with a leading www. dropped: rules and results share one normal form. */
-const host = (value: string) => {
-  let hostname: string
-  try {
-    hostname = new URL(value).hostname
-  } catch {
-    hostname = value
-  }
-  return hostname.replace(/^www\./, "").toLowerCase()
-}
 
 // Rate limits, used-up quotas and provider-reported errors all move a random search to another provider. The session
 // then keeps the new provider; auth failures (401/403) stay visible instead.

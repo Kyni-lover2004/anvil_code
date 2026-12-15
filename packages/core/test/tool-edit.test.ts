@@ -2,7 +2,6 @@ import fs from "fs/promises"
 import path from "path"
 import { describe, expect } from "bun:test"
 import { Effect, Layer } from "effect"
-import { Document, Info } from "@opencode/schema/config"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Environment } from "@opencode/core/environment/index"
@@ -12,14 +11,12 @@ import { Config } from "@opencode/core/config"
 import { Flag } from "@opencode/core/flag"
 import { Formatter } from "@opencode/core/formatter"
 import { Location } from "@opencode/core/location"
-import { Lsp } from "@opencode/core/lsp"
 import { FileAccess } from "@opencode/core/file-access"
 import { Permission } from "@opencode/core/permission"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { Tool } from "@opencode/core/tool"
 import { EditTool } from "@opencode/core/tool/plugin/edit"
-import { MultiEditTool } from "@opencode/core/tool/plugin/multi-edit"
 import { transformEnvironmentFiles } from "./fixture/environment"
 import { location } from "./fixture/location"
 import { tmpdir, withTempDir } from "./fixture/tmpdir"
@@ -30,9 +27,7 @@ import { toolIdentity, executeTool, registerToolPlugin, toolDefinitions } from "
 
 const editToolNode = makeLocationNode({
   name: "test/edit-tool-plugin",
-  layer: Layer.effectDiscard(Effect.all([
-    registerToolPlugin(EditTool.Plugin), registerToolPlugin(MultiEditTool.Plugin),
-  ])),
+  layer: Layer.effectDiscard(registerToolPlugin(EditTool.Plugin)),
   deps: [
     Tool.node,
     FileWrite.node,
@@ -46,7 +41,6 @@ const editToolNode = makeLocationNode({
 })
 
 const sessionID = Session.ID.make("ses_edit_tool_test")
-const lspServer = path.join(import.meta.dir, "fixtures", "lsp", "server.ts")
 const makeEditFixture = () => {
   const fixture: {
     assertions: Permission.AssertInput[]
@@ -98,7 +92,6 @@ const withTool = <A, E, R>(
   directory: string,
   fixture: ReturnType<typeof makeEditFixture>,
   body: (registry: Tool.Interface) => Effect.Effect<A, E, R>,
-  entries: readonly Document[] = [],
 ) => {
   const activeLocation = Layer.succeed(
     Location.Service,
@@ -109,7 +102,7 @@ const withTool = <A, E, R>(
     return yield* body(registry)
   }).pipe(
     Effect.provide(
-      AppNodeBuilder.build(LayerNode.group([Tool.node, FileAccess.node, FileMutation.node, Lsp.node, editToolNode]), [
+      AppNodeBuilder.build(LayerNode.group([Tool.node, FileAccess.node, FileMutation.node, editToolNode]), [
         Environment.node.replace(
           transformEnvironmentFiles((files) => ({
             read: (target, range) =>
@@ -125,7 +118,7 @@ const withTool = <A, E, R>(
         Location.node.replace(activeLocation),
         Formatter.node.replace(fixture.formatter),
         Permission.node.replace(fixture.permission),
-        Config.node.replace(Config.testLayer([...entries])),
+        Config.node.replace(Config.testLayer()),
       ]),
     ),
   )
@@ -139,39 +132,6 @@ const call = (input: typeof EditTool.Input.Type, id = "call-edit") => ({
 
 const it = testEffect(Layer.succeed(Flag.Overrides, undefined))
 
-it.live("multi_edit writes once and leaves the file unchanged when a later edit fails", () =>
-  withTempDir((tmp) => {
-    const fixture = makeEditFixture()
-    const file = path.join(tmp.path, "hello.txt")
-    return Effect.promise(() => fs.writeFile(file, "before\nrest\n")).pipe(
-      Effect.andThen(
-        withTool(tmp.path, fixture, (registry) =>
-          Effect.gen(function* () {
-            const invoke = (edits: typeof MultiEditTool.Input.Type["edits"]) =>
-              executeTool(registry, { sessionID, ...toolIdentity, call: {
-                type: "tool-call", id: "call-multi", name: "multi_edit", input: { path: "hello.txt", edits },
-              } })
-            const failed = yield* invoke([
-              { oldString: "before", newString: "after" },
-              { oldString: "missing", newString: "something" },
-            ])
-            expect(failed).toMatchObject({ status: "error" })
-            expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("before\nrest\n")
-            expect(fixture.writes).toHaveLength(0)
-            const succeeded = yield* invoke([
-              { oldString: "before", newString: "after" },
-              { oldString: "after", newString: "finished" },
-            ])
-            expect(succeeded).toMatchObject({ status: "completed", output: "Edited hello.txt (2 replacements)" })
-            expect(fixture.writes).toHaveLength(1)
-            expect(yield* Effect.promise(() => fs.readFile(file, "utf8"))).toBe("finished\nrest\n")
-          }),
-        ),
-      ),
-    )
-  }),
-)
-
 describe("EditTool", () => {
   it.live("registers and replaces relative exact text through FileMutation once", () =>
     withTempDir((tmp) => {
@@ -183,7 +143,6 @@ describe("EditTool", () => {
             Effect.gen(function* () {
               expect(yield* toolDefinitions(registry)).toMatchObject([
                 { name: "edit", outputSchema: { type: "string" } },
-                { name: "multi_edit", outputSchema: { type: "string" } },
                 { name: "execute" },
               ])
               expect(
@@ -1008,48 +967,6 @@ describe("EditTool", () => {
             expect(files[0]?.patch).not.toBe("mutated-by-hook")
             expect(files[0]?.patch).toContain("+after")
           }),
-        ),
-      )
-    }),
-  )
-
-  it.live("appends the language diagnostics a configured server publishes", () =>
-    withTempDir((tmp) => {
-      const edit = makeEditFixture()
-      const target = path.join(tmp.path, "broken.ts")
-      return Effect.promise(() => fs.writeFile(target, "const ERROR: number = 1\n")).pipe(
-        Effect.andThen(
-          withTool(
-            tmp.path,
-            edit,
-            (registry) =>
-              Effect.gen(function* () {
-                const settled = yield* executeTool(
-                  registry,
-                  call({ path: "broken.ts", oldString: "= 1", newString: "= 2" }),
-                )
-                expect(settled.status).toBe("completed")
-                if (settled.status !== "completed") return
-                expect(settled.output).toBe(
-                  [
-                    "Edited broken.ts (1 replacement)",
-                    "",
-                    "Language diagnostics for broken.ts:",
-                    "1:1 error: fixture error on line 1 (fixture-lsp)",
-                  ].join("\n"),
-                )
-                expect(yield* Effect.promise(() => fs.readFile(target, "utf8"))).toBe("const ERROR: number = 2\n")
-                expect(edit.writes).toHaveLength(1)
-              }),
-            [
-              new Document({
-                type: "document",
-                info: new Info({
-                  lsp: { fixture: { command: [process.execPath, lspServer], extensions: ["ts"] } },
-                }),
-              }),
-            ],
-          ),
         ),
       )
     }),
