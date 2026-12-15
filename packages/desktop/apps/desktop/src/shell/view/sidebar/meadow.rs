@@ -37,29 +37,13 @@ enum CrabState {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum CrabMood {
-    Neutral,
-    Blink,
-    Straining,
-    HappyFlag,
-}
+enum CrabMood { Neutral, Blink, Straining, HappyFlag }
 
 enum CrabEvent {
-    Sync {
-        now: f64,
-        attention: bool,
-        busy: bool,
-        had_work: bool,
-        width: f32,
-        target_x: f32,
-        reduced_motion: bool,
-    },
+    Sync { now: f64, attention: bool, busy: bool, had_work: bool, width: f32, target_x: f32, reduced_motion: bool },
 }
 
-enum CrabEffect {
-    NeedActiveTick,
-    ClearWorkFlag,
-}
+enum CrabEffect { NeedActiveTick, ClearWorkFlag }
 
 fn ease_in_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -462,18 +446,14 @@ fn draw_grass_front(mut shape: Shape, width: f32, dark: bool) -> Shape {
 fn draw_sparkle(mut shape: Shape, cx: f32, cy: f32, big: bool, color: Color, alpha: f32) -> Shape {
     let core = color.alpha(alpha);
     let arm = color.alpha(alpha * 0.44);
-    if big {
-        shape = rect_px(shape, cx, cy, 2.0, 2.0, core);
-        shape = rect_px(shape, cx, cy - 3.0, 2.0, 2.0, arm);
-        shape = rect_px(shape, cx, cy + 3.0, 2.0, 2.0, arm);
-        shape = rect_px(shape, cx - 3.0, cy, 2.0, 2.0, arm);
-        shape = rect_px(shape, cx + 3.0, cy, 2.0, 2.0, arm);
+    shape = rect_px(shape, cx, cy, 2.0, 2.0, core);
+    let arms = if big {
+        [(0.0, -3.0, 2.0), (0.0, 3.0, 2.0), (-3.0, 0.0, 2.0), (3.0, 0.0, 2.0)]
     } else {
-        shape = rect_px(shape, cx, cy, 2.0, 2.0, core);
-        shape = rect_px(shape, cx + 0.5, cy - 2.0, 1.0, 1.0, arm);
-        shape = rect_px(shape, cx + 0.5, cy + 3.0, 1.0, 1.0, arm);
-        shape = rect_px(shape, cx - 2.0, cy + 0.5, 1.0, 1.0, arm);
-        shape = rect_px(shape, cx + 3.0, cy + 0.5, 1.0, 1.0, arm);
+        [(0.5, -2.0, 1.0), (0.5, 3.0, 1.0), (-2.0, 0.5, 1.0), (3.0, 0.5, 1.0)]
+    };
+    for (dx, dy, sz) in arms {
+        shape = rect_px(shape, cx + dx, cy + dy, sz, sz, arm);
     }
     shape
 }
@@ -483,14 +463,9 @@ fn draw_fireflies(mut shape: Shape, width: f32, t: f32, busy: bool, celebrating:
     let busy_col = if dark { hex("#c8f2b0") } else { hex("#4d8a3c") };
     let celeb_col = if dark { hex("#ffe28a") } else { hex("#b57c16") };
     let speed = if celebrating { 4.8 } else if busy { 3.1 } else { 1.8 };
-
-    // 5 floating Alow-style pixel stars across different heights (including near the grass)
     let specs: [(f32, f32, f32, bool); 5] = [
-        (0.16, 22.0, 0.0, true),
-        (0.32, 31.0, 1.9, true),
-        (0.49, 17.0, 3.3, true),
-        (0.66, 26.0, 4.7, false),
-        (0.84, 13.0, 2.6, true),
+        (0.16, 22.0, 0.0, true), (0.32, 31.0, 1.9, true), (0.49, 17.0, 3.3, true),
+        (0.66, 26.0, 4.7, false), (0.84, 13.0, 2.6, true),
     ];
     for (idx, (frac, base_y, phase, big)) in specs.into_iter().enumerate() {
         let wave = ((t * speed + phase).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
@@ -498,13 +473,7 @@ fn draw_fireflies(mut shape: Shape, width: f32, t: f32, busy: bool, celebrating:
         let drift_y = ((t * 1.15 + phase).cos() * 1.5).round();
         let cx = ((width * frac) / PX).round() * PX;
         let cy = (base_y + drift_y).round();
-        let tint = if celebrating {
-            if idx % 2 == 0 { celeb_col } else { idle_col }
-        } else if busy && idx % 2 == 1 {
-            busy_col
-        } else {
-            idle_col
-        };
+        let tint = if celebrating && idx % 2 == 0 { celeb_col } else if busy && idx % 2 == 1 { busy_col } else { idle_col };
         shape = draw_sparkle(shape, cx, cy, big, tint, alpha);
     }
     shape
@@ -514,15 +483,14 @@ fn draw_eyes(mut shape: Shape, ox: f32, oy: f32, mood: CrabMood) -> Shape {
     let ink = hex("#141414");
     match mood {
         CrabMood::Neutral => {
-            shape = rect_px(shape, ox + 3.0 * PX, oy + 1.0 * PX, PX, PX, ink);
-            shape = rect_px(shape, ox + 8.0 * PX, oy + 1.0 * PX, PX, PX, ink);
+            shape = rect_px(shape, ox + 3.0 * PX, oy + PX, PX, PX, ink);
+            shape = rect_px(shape, ox + 8.0 * PX, oy + PX, PX, PX, ink);
         }
         CrabMood::Blink => {
             shape = rect_px(shape, ox + 3.0 * PX, oy + 1.5 * PX, PX, 1.0, ink);
             shape = rect_px(shape, ox + 8.0 * PX, oy + 1.5 * PX, PX, 1.0, ink);
         }
         CrabMood::Straining => {
-            // Sharp pixel `>` (left) and `<` (right) eyes matching reference sprite
             let ly = oy + 1.5;
             for (dy, dx_l, dx_r) in [(0.0, 5.0, 17.0), (1.0, 6.0, 16.0), (2.0, 7.0, 15.0), (3.0, 6.0, 16.0), (4.0, 5.0, 17.0)] {
                 shape = rect_px(shape, ox + dx_l, ly + dy, 2.0, 1.0, ink);
@@ -530,20 +498,13 @@ fn draw_eyes(mut shape: Shape, ox: f32, oy: f32, mood: CrabMood) -> Shape {
             }
         }
         CrabMood::HappyFlag => {
-            // Curved pixel `^ ^` eyes
             let hy = oy + 2.0;
-            // Left `^` centered around x = 6..8
-            shape = rect_px(shape, ox + 6.0, hy, 2.0, 1.0, ink);
-            shape = rect_px(shape, ox + 5.0, hy + 1.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 8.0, hy + 1.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 5.0, hy + 2.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 8.0, hy + 2.0, 1.0, 1.0, ink);
-            // Right `^` mirrored around x = 16..18
-            shape = rect_px(shape, ox + 16.0, hy, 2.0, 1.0, ink);
-            shape = rect_px(shape, ox + 15.0, hy + 1.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 18.0, hy + 1.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 15.0, hy + 2.0, 1.0, 1.0, ink);
-            shape = rect_px(shape, ox + 18.0, hy + 2.0, 1.0, 1.0, ink);
+            for base_x in [ox + 5.0, ox + 15.0] {
+                shape = rect_px(shape, base_x + 1.0, hy, 2.0, 1.0, ink);
+                for (dx, dy) in [(0.0, 1.0), (3.0, 1.0), (0.0, 2.0), (3.0, 2.0)] {
+                    shape = rect_px(shape, base_x + dx, hy + dy, 1.0, 1.0, ink);
+                }
+            }
         }
     }
     shape
@@ -578,65 +539,16 @@ fn draw_finish_flag(mut shape: Shape, ox: f32, oy: f32, t: f32, dark: bool) -> S
 
 /// Draws the 12×7 exact-proportion Clawd sprite at `(ox, oy)` plus mood eyes, flag, or `?`.
 fn draw_crab(
-    mut shape: Shape,
-    ox: f32,
-    oy: f32,
-    step_frame: bool,
-    flex_arms: bool,
-    mood: CrabMood,
-    show_question: bool,
-    q_bob: f32,
-    t: f32,
-    dark: bool,
+    mut shape: Shape, ox: f32, oy: f32, step_frame: bool, flex_arms: bool,
+    mood: CrabMood, show_question: bool, q_bob: f32, t: f32, dark: bool,
 ) -> Shape {
-    const BODY_STAND: [&str; 7] = [
-        "..cccccccc..",
-        "..cccccccc..",
-        "cccccccccccc",
-        "cccccccccccc",
-        "..cccccccc..",
-        "..c.c..c.c..",
-        "..c.c..c.c..",
-    ];
-    const BODY_STEP: [&str; 7] = [
-        "..cccccccc..",
-        "..cccccccc..",
-        "cccccccccccc",
-        "cccccccccccc",
-        "..cccccccc..",
-        "..c.c..c.c..",
-        ".c...cc...c.",
-    ];
-    const BODY_FLEX: [&str; 7] = [
-        "..cccccccc..",
-        "cc.cccccc.cc",
-        "..cccccccc..",
-        "..cccccccc..",
-        "..cccccccc..",
-        "..c.c..c.c..",
-        "..c.c..c.c..",
-    ];
-    const BODY_FLAG: [&str; 7] = [
-        "..cccccccc..",
-        "..cccccccc..",
-        "cccccccccc..",
-        "cccccccccc..",
-        "..cccccccc..",
-        "..c.c..c.c..",
-        "..c.c..c.c..",
-    ];
+    const BODY_STAND: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccccc", "cccccccccccc", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
+    const BODY_STEP: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccccc", "cccccccccccc", "..cccccccc..", "..c.c..c.c..", ".c...cc...c."];
+    const BODY_FLEX: [&str; 7] = ["..cccccccc..", "cc.cccccc.cc", "..cccccccc..", "..cccccccc..", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
+    const BODY_FLAG: [&str; 7] = ["..cccccccc..", "..cccccccc..", "cccccccccc..", "cccccccccc..", "..cccccccc..", "..c.c..c.c..", "..c.c..c.c.."];
 
     let coral = hex("#da7758");
-    let sprite = if mood == CrabMood::HappyFlag {
-        &BODY_FLAG
-    } else if flex_arms {
-        &BODY_FLEX
-    } else if step_frame {
-        &BODY_STAND
-    } else {
-        &BODY_STEP
-    };
-
+    let sprite = if mood == CrabMood::HappyFlag { &BODY_FLAG } else if flex_arms { &BODY_FLEX } else if step_frame { &BODY_STAND } else { &BODY_STEP };
     for (ry, row_s) in sprite.iter().enumerate() {
         for (rx, ch) in row_s.bytes().enumerate() {
             if ch == b'c' {
@@ -644,23 +556,10 @@ fn draw_crab(
             }
         }
     }
-
     shape = draw_eyes(shape, ox, oy, mood);
-
-    if mood == CrabMood::HappyFlag {
-        shape = draw_finish_flag(shape, ox, oy, t, dark);
-    }
-
+    if mood == CrabMood::HappyFlag { shape = draw_finish_flag(shape, ox, oy, t, dark); }
     if show_question {
-        const Q: [&str; 7] = [
-            ".qqq.",
-            "q...q",
-            "....q",
-            "..qq.",
-            "..q..",
-            ".....",
-            "..q..",
-        ];
+        const Q: [&str; 7] = [".qqq.", "q...q", "....q", "..qq.", "..q..", ".....", "..q.."];
         let q_ink = if dark { hex("#f6f1e7") } else { hex("#252525") };
         let q_shadow = if dark { hex("#141414cc") } else { hex("#ffffffcc") };
         let qx = ox + 7.0;
