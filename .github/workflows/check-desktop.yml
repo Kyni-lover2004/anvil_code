@@ -10,7 +10,7 @@ on:
       - packages/desktop/**
       - .github/workflows/check-desktop.yml
   push:
-    branches: [dev]
+    branches: [main, dev]
     paths:
       - packages/desktop/**
       - packages/protocol/**
