@@ -78,8 +78,9 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 ├── Built-in Client MCP & Browser Plugins
 │   ├── features/workspace-tools/rune_mcp  ── Local-only host tool gating
 │   └── plugins/browser/{init.js,mcp.js}   ── Precompiled .psbc browser actions
-└── Sidecar Runtime
-    └── sidecar/cli.rs                     ── Prioritizes bundled/official v2 CLI over legacy PATH binaries
+    └── sidecar/
+        ├── mod.rs & shell_env.rs           ── Isolated service-anvil.json & shared opencode.db
+        └── cli.rs                          ── Bundles opencode-cli v2.5.1-anvil.1 (channel=anvil)
 ```
 
 ### Key Technical Changes
@@ -92,12 +93,15 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
    - [`computer_use.rs`](packages/desktop/apps/desktop/src/plugin_host/native/computer_use.rs) exposes `computer_screenshot`, `computer_windows`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, and `computer_open_app` for local sessions (`is_host_control_tool`).
    - Captures (`screencapture` + `sips` resize), window lookup (`CGWindowListCopyWindowInfo`), and CoreGraphics events run asynchronously via `rune::task::spawn` off the UI thread.
 
-3. **Expanded Browser Automation (`browser_*`)**
-   - [`plugins/browser/mcp.js`](packages/desktop/plugins/browser/mcp.js) and [`init.js`](packages/desktop/plugins/browser/init.js) add `browser_click`, `browser_fill`, `browser_press`, `browser_scroll`, and `browser_wait` bound to `@eN` accessibility refs.
+3. **Expanded Browser Automation (`tools.browser.*`)**
+   - Built-in desktop browser engine with [`plugin-browser`](packages/plugin-browser/src/skill.ts) supporting `tabs`, `snapshot`, `click`, `fill`, `evaluate`, `wait`, `screenshot`, `console`, `network`, and performance/heap inspection.
 
-4. **Stable Release Packaging &amp; Sidecar Resolution**
-   - [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) builds `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) with TCC privacy descriptions in `Info.plist` and ad-hoc code signing.
-   - [`sidecar/cli.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli.rs) prefers modern `opencode-cli` builds over stale `PATH` binaries (`1.x`).
+4. **Standalone Isolated Server, Baked-in Capabilities & Token-Trimmed Skills**
+   - [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) builds `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) alongside a dedicated `opencode-cli` (`OPENCODE_CHANNEL=anvil`, `2.5.1-anvil.1`) inside `Contents/Resources/` with TCC descriptions in `Info.plist` and ad-hoc code signing.
+   - Isolated service discovery (`service-anvil.json` in [`service-config.ts`](packages/cli/src/services/service-config.ts) & [`sidecar/mod.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs)) prevents port/server conflicts with OpenCode while preserving shared projects, sessions, and providers (`opencode.db` + `~/.config/opencode/opencode.json`).
+   - Built-in agent defaults (`ANVIL_DEFAULTS` in [`resolve.ts`](packages/core/src/flag/resolve.ts)): `todo`, `home_memory`, `full_codemode` (+ agents/repl/wait), `sqlite_fts`, `session_tools`, `compaction_jobs`, `sidebar_multi_select`, `mcp_apps`.
+   - Expanded core tools: LSP runtime & `diagnostics` ([`lsp.ts`](packages/core/src/lsp.ts), [`diagnostics.ts`](packages/core/src/tool/plugin/diagnostics.ts)), atomic `multi_edit` ([`multi-edit.ts`](packages/core/src/tool/plugin/multi-edit.ts)), PDF `pages` slicing ([`pdf-pages.ts`](packages/core/src/tool/pdf-pages.ts)), `grep` context/output modes ([`grep.ts`](packages/core/src/tool/plugin/grep.ts)), `websearch` domain filters ([`websearch.ts`](packages/core/src/websearch.ts)), `subagent` git worktree isolation ([`subagent.ts`](packages/core/src/tool/plugin/subagent.ts)), and cross-harness [`tool-input-repair.ts`](packages/core/src/plugin/tool-input-repair.ts).
+   - 7 compact built-in engineering skills (`systematic-debugging`, `verification-before-done`, `code-review`, `git-commit`, `web-research`, `frontend-ui-check`, `safe-refactor`) + trimmed built-in prompts in [`skill.ts`](packages/core/src/plugin/skill.ts).
    - Verified headless Metal `--snap` benchmarks of the packaged `release-thin` binary (`1280×800`, 60 fps): **`2.0–2.3 ms` mean CPU frame time**, **`0` frames over the `16.67 ms` budget**.
 
 <br />
