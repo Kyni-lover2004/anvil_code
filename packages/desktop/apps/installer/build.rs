@@ -34,7 +34,10 @@ fn main() {
     let title = env("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or_else(|| win_install::default_name(channel.as_deref()).into());
     let version = env("OPENCODE_RUNE_VERSION").or_else(|| env("CARGO_PKG_VERSION")).unwrap_or_default();
     let dir = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default());
-    let (icon, file_name) = if channel.as_deref() == Some("stable") {
+    let bundle_id = env("OPENCODE_RUNE_BUNDLE_ID");
+    let (icon, file_name) = if bundle_id.as_deref() == Some(win_install::ANVIL_BUNDLE_ID) {
+        ("../desktop/assets/icon-prod/icon.ico", "anvil-code-setup.exe")
+    } else if channel.as_deref() == Some("stable") {
         ("../desktop/assets/icon-prod/icon.ico", "opencode-setup.exe")
     } else {
         ("../desktop/assets/icon-dev/icon.ico", "opencode-dev-setup.exe")
@@ -42,7 +45,8 @@ fn main() {
     let icon = dir.join(icon);
     let manifest = dir.join("setup.manifest");
     let description = format!("{title} Setup");
-    let resources = win_install::resources::Resources::new(&icon, &manifest, file_name, &version).names(&description, &title, win_install::PUBLISHER);
+    let publisher = win_install::publisher_for_bundle(bundle_id.as_deref());
+    let resources = win_install::resources::Resources::new(&icon, &manifest, file_name, &version).names(&description, &title, publisher);
     if let Err(e) = win_install::resources::embed(&resources) {
         panic!("{e}");
     }

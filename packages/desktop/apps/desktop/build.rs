@@ -95,7 +95,8 @@ fn main() {
     let dir = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default());
     let icon = dir.join(if env("OPENCODE_RUNE_BUILD_CHANNEL").as_deref() == Some("stable") { "assets/icon-prod/icon.ico" } else { "assets/icon-dev/icon.ico" });
     let manifest = dir.join("assets/windows/app.manifest");
-    let resources = win_install::resources::Resources::new(&icon, &manifest, win_install::EXE, &version).names(&title, &title, win_install::PUBLISHER);
+    let publisher = win_install::publisher_for_bundle(env("OPENCODE_RUNE_BUNDLE_ID").as_deref());
+    let resources = win_install::resources::Resources::new(&icon, &manifest, win_install::EXE, &version).names(&title, &title, publisher);
     if let Err(e) = win_install::resources::embed(&resources) {
         panic!("{e}");
     }

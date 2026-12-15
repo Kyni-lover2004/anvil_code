@@ -14,6 +14,9 @@ pub const DLL: &str = "opencode-desktop.dll";
 /// Display publisher name shown in Apps & features and PE `CompanyName`.
 pub const PUBLISHER: &str = "OpenCode";
 pub const HOMEPAGE: &str = "https://opencode.ai";
+pub const ANVIL_BUNDLE_ID: &str = "com.anvilcode.desktop";
+pub const ANVIL_PUBLISHER: &str = "Anvil Code";
+pub const ANVIL_HOMEPAGE: &str = "https://github.com/Kyni-lover2004/anvil_code";
 /// The official scheme and channel app IDs from `packages/desktop/electron-builder.config.ts`.
 pub const OPENCODE_SCHEME: &str = "opencode";
 pub const STABLE_ID: &str = "ai.opencode.desktop";
@@ -25,7 +28,13 @@ pub(crate) const FAMILY: &str = "anomaly.opencode-rune";
 #[cfg(feature = "runtime")]
 pub(crate) const LEGACY_RUNE_ID: &str = "anomaly.opencode-rune";
 
-/// The release channel `channel` names when it is an app of its own beside dev's: `stable` or
+/// Display publisher for the given compile-time bundle ID.
+pub fn publisher_for_bundle(bundle_id: Option<&str>) -> &'static str {
+    match bundle_id {
+        Some(ANVIL_BUNDLE_ID) => ANVIL_PUBLISHER,
+        _ => PUBLISHER,
+    }
+}
 /// `beta` (`electron-builder.config.ts`).
 pub fn side_by_side(channel: Option<&str>) -> Option<&'static str> {
     match channel {
@@ -135,7 +144,7 @@ impl Product {
     }
 
     pub fn family(&self) -> &str {
-        FAMILY
+        if self.id == ANVIL_BUNDLE_ID { ANVIL_BUNDLE_ID } else { FAMILY }
     }
 
     pub fn version(&self) -> &str {
@@ -187,27 +196,33 @@ impl Product {
         };
         #[cfg(not(windows))]
         let protected_data_dirs = Vec::new();
+        let anvil = self.id == ANVIL_BUNDLE_ID;
         let mut spec = ProductSpec::new(&self.name, &self.id, EXE, &self.version)
             .with_folder(&self.folder)
             .with_family(
-                STABLE_ID,
-                vec![
-                    LEGACY_RUNE_ID.to_owned(),
-                    "anomaly.opencode-rune.beta".to_owned(),
-                    "anomaly.opencode-rune.stable".to_owned(),
-                ],
+                if anvil { ANVIL_BUNDLE_ID } else { STABLE_ID },
+                if anvil {
+                    Vec::new()
+                } else {
+                    vec![
+                        LEGACY_RUNE_ID.to_owned(),
+                        "anomaly.opencode-rune.beta".to_owned(),
+                        "anomaly.opencode-rune.stable".to_owned(),
+                    ]
+                },
             )
             .with_scheme(&self.scheme)
             .with_companion_dll(DLL)
             .with_app_artifact("opencode", "desktop")
             .with_channels(build_channel, feed_channel)
-            .with_publisher(PUBLISHER)
-            .with_homepage(HOMEPAGE)
+            .with_publisher(if anvil { ANVIL_PUBLISHER } else { PUBLISHER })
+            .with_homepage(if anvil { ANVIL_HOMEPAGE } else { HOMEPAGE })
             .with_accepted_artifacts(vec!["desktop-rune".to_owned(), "desktop".to_owned()])
-            .with_allowed_existing_exes(vec![
-                "OpenCode.exe".to_owned(),
-                "OpenCode Dev.exe".to_owned(),
-            ])
+            .with_allowed_existing_exes(if anvil {
+                vec!["Anvil Code.exe".to_owned()]
+            } else {
+                vec!["OpenCode.exe".to_owned(), "OpenCode Dev.exe".to_owned()]
+            })
             .with_protected_data_dirs(protected_data_dirs);
         if self.id == LOCAL_ID {
             spec = spec.with_shortcut_basename(format!("{} (Local)", self.name));

@@ -13,7 +13,7 @@ fn main() {
     println!("cargo:rustc-link-arg-cdylib=delayimp.lib");
     // The build's version is the library's to say (Properties > Details): the thin exe's own
     // version information is the same in every build (apps/desktop-thin/build.rs).
-    for name in ["OPENCODE_RUNE_BUILD_CHANNEL", "OPENCODE_RUNE_WINDOW_TITLE", "OPENCODE_RUNE_VERSION"] {
+    for name in ["OPENCODE_RUNE_BUILD_CHANNEL", "OPENCODE_RUNE_WINDOW_TITLE", "OPENCODE_RUNE_VERSION", "OPENCODE_RUNE_BUNDLE_ID"] {
         println!("cargo:rerun-if-env-changed={name}");
     }
     #[allow(clippy::disallowed_methods)]
@@ -23,7 +23,8 @@ fn main() {
     // The windows' icon is the library's too: `launch::apply_app_icon` names resource 1, and each
     // window loads it from the module the window code is in, which is this library, not the exe.
     let icon = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR").unwrap_or_default()).join(if env("OPENCODE_RUNE_BUILD_CHANNEL").as_deref() == Some("stable") { "../desktop/assets/icon-prod/icon.ico" } else { "../desktop/assets/icon-dev/icon.ico" });
-    if let Err(e) = win_install::resources::embed_library(&icon, "opencode-desktop.dll", &version, &title, &title, win_install::PUBLISHER) {
+    let publisher = win_install::publisher_for_bundle(env("OPENCODE_RUNE_BUNDLE_ID").as_deref());
+    if let Err(e) = win_install::resources::embed_library(&icon, "opencode-desktop.dll", &version, &title, &title, publisher) {
         panic!("{e}");
     }
 }

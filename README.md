@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <code>Rust + Metal (Rune)</code> &nbsp;·&nbsp; <code>macOS Apple Silicon</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Computer Use</code>
+  <code>Rust + Metal / DirectX (Rune)</code> &nbsp;·&nbsp; <code>macOS &amp; Windows</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Automation</code>
 </p>
 
 <p>
@@ -106,7 +106,19 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 
 <br />
 
-## Build &amp; Run (macOS Apple Silicon)
+## Build &amp; Run
+
+### Windows (One-Click Installer)
+
+1. Download **`Anvil-Code-2.5.1-windows-x64-setup.exe`** from [GitHub Releases](https://github.com/Kyni-lover2004/anvil_code/releases) (built automatically by [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)).
+2. Double-click the setup — installs per-user under `%LOCALAPPDATA%\Anvil Code` with no administrator rights required, creates Start Menu &amp; Desktop shortcuts, and bundles the isolated `opencode-cli.exe` server (`service-anvil.json`) without conflicting with OpenCode.
+3. Or build locally on Windows with PowerShell:
+
+```powershell
+pwsh packages/desktop/apps/desktop/scripts/package-anvil.ps1 -Out dist-win -Arch x64
+```
+
+### macOS Apple Silicon
 
 ```zsh
 # Build optimized release bundle, generate Info.plist, and ad-hoc sign Anvil Code.app

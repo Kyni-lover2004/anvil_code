@@ -1,0 +1,133 @@
+name: build-windows
+
+# Builds the Windows one-click installer (Anvil-Code-<version>-windows-x64-setup.exe)
+# and portable ZIP archive with the bundled Anvil Code server (opencode-cli.exe),
+# uploads them as workflow artifacts, and publishes them to GitHub Releases.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop version (semver, e.g. 2.5.1)"
+        required: false
+        default: "2.5.1"
+      publish_release:
+        description: "Publish artifacts to GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/cli/**"
+      - "packages/core/**"
+      - "packages/schema/**"
+      - "packages/desktop/**"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set release metadata
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $ver = ($env:GITHUB_REF_NAME -replace '^v', '')
+            $tag = $env:GITHUB_REF_NAME
+            $pre = 'false'
+            $publish = 'true'
+          } elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $ver = '${{ inputs.version }}'
+            $tag = 'windows-latest'
+            $pre = 'true'
+            $publish = '${{ inputs.publish_release }}'
+          } else {
+            $ver = '2.5.1'
+            $tag = 'windows-latest'
+            $pre = 'true'
+            $publish = 'true'
+          }
+          "app_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "cli_version=$ver-anvil.1" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "release_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "publish=$publish" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: clippy, rustfmt
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+
+      - name: Install workspace JS dependencies
+        shell: pwsh
+        run: bun install
+
+      - name: Build Anvil Code Windows installer & portable zip
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pwsh packages/desktop/apps/desktop/scripts/package-anvil.ps1 `
+            -Out dist-win `
+            -Arch x64 `
+            -AppVersion "${{ steps.meta.outputs.app_version }}" `
+            -CliVersion "${{ steps.meta.outputs.cli_version }}" `
+            -SkipInstall
+
+      - name: Upload Windows installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anvil-code-windows-x64
+          path: |
+            dist-win/Anvil-Code-*-windows-x64-setup.exe
+            dist-win/Anvil-Code-*-windows-x64.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = '${{ steps.meta.outputs.release_tag }}'
+          $ver = '${{ steps.meta.outputs.app_version }}'
+          $files = @(Get-ChildItem -Path dist-win -Include '*.exe', '*.zip' -File | ForEach-Object FullName)
+          $exists = $false
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+          if ($exists) {
+            gh release upload $tag @files --clobber
+          } else {
+            $args = @('release', 'create', $tag) + $files + @(
+              '--title', "Anvil Code v$ver (Windows)",
+              '--notes', "Windows x64 one-click installer (`Anvil-Code-$ver-windows-x64-setup.exe`, no admin required) and portable `.zip` with bundled Anvil Code server."
+            )
+            if ('${{ steps.meta.outputs.prerelease }}' -eq 'true') {
+              $args += '--prerelease'
+            }
+            gh @args
+          }

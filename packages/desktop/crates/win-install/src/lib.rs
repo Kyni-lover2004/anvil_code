@@ -8,8 +8,9 @@ mod product;
 mod win;
 
 pub use product::{
-    DEV_ID, DLL, EXE, HOMEPAGE, LOCAL_ID, OPENCODE_SCHEME, PUBLISHER, Product, STABLE_ID,
-    default_name, side_by_side,
+    ANVIL_BUNDLE_ID, ANVIL_HOMEPAGE, ANVIL_PUBLISHER, DEV_ID, DLL, EXE, HOMEPAGE, LOCAL_ID,
+    OPENCODE_SCHEME, PUBLISHER, Product, STABLE_ID, default_name, publisher_for_bundle,
+    side_by_side,
 };
 #[cfg(feature = "resources")]
 pub use rune_update::win_install::resources;

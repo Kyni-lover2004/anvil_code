@@ -73,7 +73,11 @@ $triple = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }
 if ($cross) { $target = Join-Path $target $triple }
 $bin = Join-Path $target ($(if ($Profile -eq 'release') { 'release' } else { 'debug' }))
 $flags = @(if ($Profile -eq 'release') { '--release' }) + @(if ($cross) { '--target', $triple })
-$stem = "OpenCode-Rune-$version-windows-$Arch"
+$stem = if ($env:OPENCODE_RUNE_BUNDLE_ID -eq 'com.anvilcode.desktop') {
+    "Anvil-Code-$version-windows-$Arch"
+} else {
+    "OpenCode-Rune-$version-windows-$Arch"
+}
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 
@@ -233,7 +237,15 @@ if ($Payload) {
         }
         if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
     }
-    if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+    if ($env:OPENCODE_RUNE_LOCAL_CLI) {
+        $localCli = (Resolve-Path -LiteralPath $env:OPENCODE_RUNE_LOCAL_CLI).Path
+        if (-not (Test-Path -LiteralPath $localCli -PathType Leaf)) {
+            throw "OPENCODE_RUNE_LOCAL_CLI not found: $localCli"
+        }
+        Copy-Item -LiteralPath $localCli -Destination (Join-Path $stage 'opencode-cli.exe') -Force
+        $cliVer = if ($env:OPENCODE_RUNE_CLI_VERSION) { $env:OPENCODE_RUNE_CLI_VERSION } else { $version }
+        Set-Content -LiteralPath (Join-Path $stage 'opencode-cli.version') -Value $cliVer -NoNewline
+    } elseif ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching bundled opencode-cli failed' }

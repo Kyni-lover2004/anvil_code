@@ -12,7 +12,7 @@
 </p>
 
 <p>
-  <code>Rust + Metal (Rune)</code> &nbsp;·&nbsp; <code>macOS Apple Silicon</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Computer Use</code>
+  <code>Rust + Metal / DirectX (Rune)</code> &nbsp;·&nbsp; <code>macOS &amp; Windows</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Automation</code>
 </p>
 
 <p>
@@ -106,7 +106,19 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 
 <br />
 
-## Сборка и запуск (macOS Apple Silicon)
+## Сборка и запуск
+
+### Windows (установка в один клик)
+
+1. Скачай **`Anvil-Code-2.5.1-windows-x64-setup.exe`** из раздела [GitHub Releases](https://github.com/Kyni-lover2004/anvil_code/releases) (собирается автоматически через [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml)).
+2. Запусти установщик — ставится для текущего пользователя в `%LOCALAPPDATA%\Anvil Code` без прав администратора, создаёт ярлыки в меню Пуск и на рабочем столе и сразу содержит изолированный сервер `opencode-cli.exe` (`service-anvil.json`), не мешающий OpenCode.
+3. Или собери локально на Windows в PowerShell:
+
+```powershell
+pwsh packages/desktop/apps/desktop/scripts/package-anvil.ps1 -Out dist-win -Arch x64
+```
+
+### macOS Apple Silicon
 
 ```zsh
 # Релизная сборка, генерация Info.plist и подпись Anvil Code.app
