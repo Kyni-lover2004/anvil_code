@@ -88,11 +88,16 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     for effort in std::iter::once(String::new()).chain(model.variants.iter().filter(|v| !is_default_effort(v)).cloned()) {
         let default = is_default_effort(&effort);
         let label = if default { opencode_i18n::t!("common.default").to_owned() } else { effort_label(&effort) };
-        flyout_w = flyout_w.max(row_chrome + measure(&label, UI) + pop::SLOT);
+        flyout_w = flyout_w.max(row_chrome + 20.0 + measure(&label, UI) + pop::SLOT);
         let id = format!("effort-{}", if default { "default" } else { effort.as_str() });
         let is_checked = if default { is_default_effort(&now) } else { effort == now };
-        let check = icon(&ic::CHECK, pop::SLOT).color(p.icon);
-        let indicator = row().key("indicator").size(pop::SLOT, pop::SLOT).center().children(is_checked.then_some(check));
+        let vis = super::effort_style::visual(p, &effort);
+        let check_col = if vis.tier > 0 { vis.accent } else { p.icon };
+        let check = icon(&ic::CHECK, pop::SLOT).color(check_col);
+        let bars = super::effort_style::bars_icon(p, &effort);
+        let indicator = row().key("indicator").gap(6.0).center_y()
+            .child(bars)
+            .child(row().key("check-slot").size(pop::SLOT, pop::SLOT).center().children(is_checked.then_some(check)));
         let key = flyout.to_owned();
         list = list.child(item::<S>(p, lit, &id, "menuitemradio", Some(is_checked), &label, indicator, move |s: &mut S, tx: &mut Tx| s.choose_effort(&key, &effort, tx)));
     }

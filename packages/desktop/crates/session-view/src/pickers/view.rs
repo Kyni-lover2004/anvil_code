@@ -193,27 +193,35 @@ fn model_trigger_button(knobs: &rune_knobs::Knobs, p: &Pal, parts: ModelTriggerP
     };
     let body = match badge {
         Some((words, danger)) => {
-            let (fill, border, ink) = if danger {
-                (p.danger_bg, p.danger_border, p.danger)
+            let is_free = !danger && words == opencode_i18n::t!("model.tag.free");
+            let tag = if is_free {
+                super::effort_style::free_badge(p, words)
+                    .key("model-trigger-badge")
+                    .role("status")
+                    .label(words.to_owned())
             } else {
-                (p.layer2, p.border, p.muted)
+                let (fill, border, ink) = if danger {
+                    (p.danger_bg, p.danger_border, p.danger)
+                } else {
+                    (p.layer2, p.border, p.muted)
+                };
+                row()
+                    .key("model-trigger-badge")
+                    .role("status")
+                    .label(words.to_owned())
+                    .h(16.0)
+                    .px(4.0)
+                    .center()
+                    .radius(2.0)
+                    .fill(fill)
+                    .border(0.5, border)
+                    .child(
+                        text(words.to_owned())
+                            .font(TRIGGER_BADGE)
+                            .color(ink)
+                            .a11y_hidden(),
+                    )
             };
-            let tag = row()
-                .key("model-trigger-badge")
-                .role("status")
-                .label(words.to_owned())
-                .h(16.0)
-                .px(4.0)
-                .center()
-                .radius(2.0)
-                .fill(fill)
-                .border(0.5, border)
-                .child(
-                    text(words.to_owned())
-                        .font(TRIGGER_BADGE)
-                        .color(ink)
-                        .a11y_hidden(),
-                );
             row()
                 .shrink()
                 .min_w(0.0)
@@ -494,9 +502,9 @@ fn effort_trigger_wrap(button: El, shown: bool) -> El {
         .child(button)
 }
 
-/// The effort's button. "Default", the absence of a choice, shows only while the pointer is
-/// over the composer, keyboard focus is on the effort button itself, or its list is open
-/// (`editor.css:87`); it keeps its room meanwhile without leaking on prompt keyboard focus.
+/// The effort's button. "Default", the absence of a choice, shows subtly while the pointer is
+/// over the composer, keyboard focus is on the effort button itself, or its list is open;
+/// active effort levels show their signal-bar tier and subtle accent pill.
 pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: bool) -> El {
     let default = is_default_effort(variant);
     let label = if default {
@@ -504,10 +512,32 @@ pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: boo
     } else {
         effort_label(variant)
     };
-    let button = trigger(s, p, Kind::Effort, &label, p.muted, chevron);
+    let open = s.pickers().open() == Some(Kind::Effort);
+    let vis = super::effort_style::visual(p, variant);
+    let content = row()
+        .key("effort-face")
+        .shrink()
+        .min_w(0.0)
+        .gap(5.0)
+        .center_y()
+        .child(super::effort_style::bars_icon(p, variant))
+        .child(
+            text(label)
+                .font(BUTTON)
+                .color(if open { p.text } else { vis.ink })
+                .truncate_fade(),
+        );
+    let mut face = crate::composer::ghost_with(p, Kind::Effort.key(), content, chevron, open).pl(8.0);
+    if vis.tier > 0 && !open {
+        face = face
+            .fill(vis.pill_bg)
+            .hover(vis.pill_hover)
+            .border(0.5, vis.pill_border);
+    }
+    let button = wrap(s, p, Kind::Effort, face);
     let shown = crate::style::hover_none()
         || !default
-        || s.pickers().open() == Some(Kind::Effort)
+        || open
         || s.pickers().composer_hovered;
     effort_trigger_wrap(button, shown)
 }
@@ -527,23 +557,26 @@ fn picker_menu_width(kind: Kind, items: &[Item]) -> f32 {
         // `fitMenuToOptions` (`packages/app/src/composer/editor/editor.tsx`, opencode#60026): the
         // agent menu is as wide as its longest option, with 24 pt before the check.
         Kind::Agent => hug(24.0),
+        Kind::Effort => hug(MENU.gap + 14.0 + MENU.gap).max(176.0),
         // `min-width: 160px` (`packages/ui/src/navigation/menu/menu.css`), wider for a longer option.
-        Kind::Effort | Kind::Speed | Kind::Model => hug(MENU.gap).max(160.0),
+        Kind::Speed | Kind::Model => hug(MENU.gap).max(160.0),
     }
 }
 
 #[inline(never)]
 fn picker_item_opt(
     p: &Pal,
+    kind: Kind,
     is_add: bool,
     item: &Item,
     is_active: bool,
     selected: &str,
     lead: Option<El>,
 ) -> Opt {
+    let checked = !is_add && item.key == selected;
     let mut o = Opt::new(format!("option-{}", item.key), item.label.clone())
         .active(is_active)
-        .checked(!is_add && item.key == selected);
+        .checked(checked);
     if is_add {
         let tone = if is_active {
             crate::keycap::Tone::Selected
@@ -566,6 +599,12 @@ fn picker_item_opt(
         o = o.slides();
         if let Some(lead) = lead {
             o = o.lead(lead);
+        }
+        if kind == Kind::Effort {
+            let vis = super::effort_style::visual(p, &item.key);
+            if vis.tier > 0 {
+                o = o.accent(Some(vis.accent));
+            }
         }
     }
     o
@@ -622,6 +661,9 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
     .no_focus_ring()
     .on_key(|s: &mut S, ev, tx| s.picker_key(ev, tx));
     let mut list = pop::List::new("picker-options", MENU);
+    if kind == Kind::Effort {
+        list.header(p, "effort-menu-heading", kind.choose_label());
+    }
     let mut footer: Option<El> = None;
     let mut group = "";
     for item in &items {
@@ -637,10 +679,14 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         }
         let key = item.key.clone();
         let is_active = active.as_deref() == Some(key.as_str());
-        let lead = (!is_add && kind == Kind::Project)
-            .then(|| s.picker_project_lead(p, &item.key, &item.label))
-            .flatten();
-        let o = picker_item_opt(p, is_add, item, is_active, &selected, lead);
+        let lead = if !is_add && kind == Kind::Project {
+            s.picker_project_lead(p, &item.key, &item.label)
+        } else if kind == Kind::Effort {
+            Some(super::effort_style::bars_icon(p, &item.key))
+        } else {
+            None
+        };
+        let o = picker_item_opt(p, kind, is_add, item, is_active, &selected, lead);
         let hover_key = key.clone();
         let row = pop::option_tx(
             p,

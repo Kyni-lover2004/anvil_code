@@ -55,7 +55,11 @@ pub(super) fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
     };
     let current = &pk.standard_key(current);
     let provider_filter = pk.provider_filter.as_deref();
-    let matches_provider = |m: &Model| provider_filter.is_none_or(|p| m.provider() == p);
+    let matches_provider = |m: &Model| match provider_filter {
+        None => true,
+        Some(p) if p == FREE => m.free(),
+        Some(p) => m.provider() == p,
+    };
     let searching = !pk.search.text.trim().is_empty();
     let (favorites, recent, raw_groups) = if searching {
         let visible_hits: Vec<(i64, &Model)> = pk.catalog.models.iter()
@@ -100,14 +104,18 @@ pub(super) fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
         };
         let cur = find(current);
         let favorites = dedup_aliases(prefs.favorites.iter().filter_map(|k| find(k)), current, prefs);
-        let recent = dedup_aliases(
-            prefs.recent.iter()
-                .filter_map(|k| find(k))
-                .filter(|m| !favorites.iter().any(|f| same_name(m, f)))
-                .map(|m| cur.filter(|c| same_name(m, c)).unwrap_or(m)),
-            current,
-            prefs,
-        );
+        let recent = if provider_filter.is_some() {
+            Vec::new()
+        } else {
+            dedup_aliases(
+                prefs.recent.iter()
+                    .filter_map(|k| find(k))
+                    .filter(|m| !favorites.iter().any(|f| same_name(m, f)))
+                    .map(|m| cur.filter(|c| same_name(m, c)).unwrap_or(m)),
+                current,
+                prefs,
+            )
+        };
         let mut rest: Vec<(usize, &Model)> = dedup_aliases(
             pk.catalog.models.iter()
                 .filter(|m| !m.is_speed() && pk.visible(m) && matches_provider(m) && !favorites.iter().chain(&recent).any(|x| same_name(m, x))),

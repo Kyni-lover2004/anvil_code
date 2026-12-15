@@ -14,6 +14,7 @@ pub mod choices;
 pub mod dialog;
 pub mod drawer;
 pub mod effort;
+pub mod effort_style;
 pub mod flyout;
 pub mod go_badge;
 pub mod go_meter;

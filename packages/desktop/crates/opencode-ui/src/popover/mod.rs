@@ -314,15 +314,18 @@ pub struct Opt {
     /// Optional byte offset in `label` where the non-shrinking tail starts (`session-identity-header.tsx:404-407`),
     /// laying out `label[..at]` with `min-w-0 truncate` beside `label[at..]` in LTR order.
     pub middle_split: Option<usize>,
+    /// Optional semantic accent color (e.g. effort tier tint) for checked label & check mark.
+    pub accent: Option<Color>,
 }
 
 impl Opt {
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Opt {
-        Opt { key: key.into(), label: label.into(), role: "menuitemradio", active: false, checked: false, lead: None, after: vec![], trailing: vec![], slides: false, danger: false, disabled: false, mark: None, medium: false, middle_split: None }
+        Opt { key: key.into(), label: label.into(), role: "menuitemradio", active: false, checked: false, lead: None, after: vec![], trailing: vec![], slides: false, danger: false, disabled: false, mark: None, medium: false, middle_split: None, accent: None }
     }
     pub fn mark(mut self, r: Option<Range<usize>>) -> Opt { self.mark = r; self }
     pub fn medium(mut self, on: bool) -> Opt { self.medium = on; self }
     pub fn middle_split(mut self, at: Option<usize>) -> Opt { self.middle_split = at; self }
+    pub fn accent(mut self, c: Option<Color>) -> Opt { self.accent = c; self }
     pub fn danger(mut self, on: bool) -> Opt { self.danger = on; self }
     pub fn disabled(mut self, on: bool) -> Opt { self.disabled = on; self }
     pub fn role(mut self, r: &'static str) -> Opt { self.role = r; self }
@@ -399,7 +402,14 @@ fn begin_option_row(p: &Pal, look: Look, o: &mut Opt) -> El {
 }
 
 fn finish_option_row(p: &Pal, look: Look, r: El, o: Opt) -> El {
-    let ink = if o.danger { p.danger } else { p.text };
+    let label_ink = if o.danger {
+        p.danger
+    } else if o.checked {
+        o.accent.unwrap_or(p.text)
+    } else {
+        p.text
+    };
+    let check_ink = o.accent.unwrap_or(p.icon);
     let font = if o.medium { UI_MED } else { UI };
     let words = if let Some(at) = o.middle_split.filter(|&at| at > 0 && at < o.label.len() && o.label.is_char_boundary(at)) {
         // `session-identity-header.tsx:404-407` (`4d4a95a3239c`): `<bdi dir="ltr" class="flex min-w-0">` holding
@@ -414,8 +424,8 @@ fn finish_option_row(p: &Pal, look: Look, r: El, o: Opt) -> El {
             .min_w(0.0)
             .clip_x()
             .center_y()
-            .child(text(head.to_owned()).key("head").font(font).color(ink).shrink().min_w(0.0).truncate())
-            .child(text(tail.to_owned()).key("tail").font(font).color(ink));
+            .child(text(head.to_owned()).key("head").font(font).color(label_ink).shrink().min_w(0.0).truncate())
+            .child(text(tail.to_owned()).key("tail").font(font).color(label_ink));
         row().key("words").grow(1.0).shrink().min_w(0.0).gap(look.gap).center_y().child(split).children(o.after)
     } else {
         let label = match o.mark.filter(|r| r.end <= o.label.len() && o.label.is_char_boundary(r.start) && o.label.is_char_boundary(r.end)) {
@@ -423,12 +433,12 @@ fn finish_option_row(p: &Pal, look: Look, r: El, o: Opt) -> El {
             None => text(o.label),
         };
         row().key("words").grow(1.0).shrink().min_w(0.0).gap(look.gap).center_y()
-            .child(label.key("label").font(font).color(ink).shrink().truncate_fade())
+            .child(label.key("label").font(font).color(label_ink).shrink().truncate_fade())
             .children(o.after)
     };
     r.children(o.lead)
         .child(words)
-        .children(o.checked.then(|| icon(&ic::CHECK_SMALL, SLOT).key("check").color(p.icon)))
+        .children(o.checked.then(|| icon(&ic::CHECK_SMALL, SLOT).key("check").color(check_ink)))
         .children(o.trailing)
 }
 
