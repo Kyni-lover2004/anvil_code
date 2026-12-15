@@ -50,9 +50,9 @@ describe("SkillPlugin.Plugin", () => {
       expect(skills).toContainEqual(
         expect.objectContaining({
           id: "opencode",
-          name: "OpenCode",
+          name: "Anvil Code",
           path: "skill://opencode/SKILL.md",
-          description: expect.stringContaining("any question about OpenCode itself"),
+          description: expect.stringContaining("Anvil Code docs:"),
         }),
       )
       expect(skills).toContainEqual(
@@ -60,11 +60,26 @@ describe("SkillPlugin.Plugin", () => {
           id: "report",
           name: "Report",
           path: "skill://report/SKILL.md",
-          description: expect.stringContaining("opencode issue"),
+          description: expect.stringContaining("Anvil Code bug report"),
         }),
       )
-      expect(report?.content).toContain("- opencode version: 1.2.3")
+      expect(report?.content).toContain("- Anvil Code version: 1.2.3")
       expect(report?.content).toContain("- install/channel: beta")
+      for (const [id, content] of [
+        ["systematic-debugging", "reproduce"],
+        ["verification-before-done", "typecheck"],
+        ["code-review", "trust boundaries"],
+        ["git-commit", "git diff --cached"],
+        ["web-research", "websearch"],
+        ["frontend-ui-check", "snapshot"],
+        ["safe-refactor", "multi_edit"],
+      ]) {
+        const registered = skills.find((item) => item.id === id)
+        expect(registered).toEqual(
+          expect.objectContaining({ id, path: `skill://${id}/SKILL.md`, description: expect.any(String) }),
+        )
+        expect(registered?.content.toLowerCase()).toContain(content)
+      }
     }),
   )
 

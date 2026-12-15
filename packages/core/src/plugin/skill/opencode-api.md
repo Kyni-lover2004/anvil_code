@@ -1,16 +1,9 @@
 ## [API](https://opencode.ai/docs/build/api)
 
-OpenCode exposes an HTTP API from its server.
-
-Use your built-in tools first (including `tools.opencode.*` and other Code Mode
-namespaces in `search(...)`). Only fall back to `fetch("opencode:///api/...")`
-for things they do not cover. It reaches this OpenCode server,
-already signed in, and uses the session's directory. The `sessionID` global
-holds the calling session's ID:
+Prefer built-in tools (`tools.opencode.*` in `search(...)`). Fall back to `fetch("opencode:///api/...")` only when needed; it uses the server's auth and session directory (`sessionID` is in scope):
 
 ```js
 const session = await (await fetch(`opencode:///api/session/${sessionID}`)).json()
 ```
 
-Read `skill://opencode/api.md` for the available endpoints, then the file it
-points to for the group you need.
+Read `skill://opencode/api.md`, then the specific group doc it links.

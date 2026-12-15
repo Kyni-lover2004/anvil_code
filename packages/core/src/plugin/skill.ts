@@ -15,15 +15,67 @@ import os from "os"
 import opencodeContent from "./skill/opencode.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
 import apiContent from "./skill/opencode-api.md" with { type: "text" }
+import debuggingContent from "./skill/systematic-debugging.md" with { type: "text" }
+import verificationContent from "./skill/verification-before-done.md" with { type: "text" }
+import reviewContent from "./skill/code-review.md" with { type: "text" }
+import commitContent from "./skill/git-commit.md" with { type: "text" }
+import researchContent from "./skill/web-research.md" with { type: "text" }
+import uiContent from "./skill/frontend-ui-check.md" with { type: "text" }
+import refactorContent from "./skill/safe-refactor.md" with { type: "text" }
 import { files } from "./skill/opencode/api.js"
 
 export const OpencodeContent = opencodeContent
 export const ReportContent = reportContent
 
 export const OpencodeDescription =
-  "Use this skill for any question about OpenCode itself, including how OpenCode works, using or configuring it, migrating from V1 to V2, troubleshooting it, developing plugins or integrations, using the OpenCode SDK, clients, server, or API, and contributing to the OpenCode codebase. Also use it for OpenCode agents, commands, skills, tools, permissions, MCP servers, providers, models, themes, keybinds, formatters, the CLI, TUI, desktop app, and web app."
+  "Anvil Code docs: config, CLI, plugins, MCP, SDK, API, troubleshooting."
 const REPORT_DESCRIPTION =
-  "Use when the user wants to report an opencode issue or bug. Collect standard diagnostics, add user-specific reproduction context, and publish the issue with GitHub CLI."
+  "Draft an Anvil Code bug report with runtime diagnostics."
+
+const practical = [
+  {
+    id: "systematic-debugging",
+    name: "Systematic Debugging",
+    description: "Diagnose bugs/failures: reproduce, isolate boundary, fix root cause.",
+    content: debuggingContent,
+  },
+  {
+    id: "verification-before-done",
+    name: "Verification Before Done",
+    description: "Run tests, typecheck, lint, and diff check before claiming done.",
+    content: verificationContent,
+  },
+  {
+    id: "code-review",
+    name: "Code Review",
+    description: "Audit patches for bugs, security/trust boundaries, races, and leaks.",
+    content: reviewContent,
+  },
+  {
+    id: "git-commit",
+    name: "Git Commit & Worktree",
+    description: "Stage clean diffs, write conventional commits, isolate via worktree.",
+    content: commitContent,
+  },
+  {
+    id: "web-research",
+    name: "Web Research",
+    description: "Search/fetch docs with domain filters, verify versions, cite URLs.",
+    content: researchContent,
+  },
+  {
+    id: "frontend-ui-check",
+    name: "Frontend UI Check",
+    description: "Verify web UI in browser: snapshot, interactions, console/network, screenshot.",
+    content: uiContent,
+  },
+  {
+    id: "safe-refactor",
+    name: "Safe Refactor",
+    description: "Trace callers before edits, apply atomic multi_edit, re-verify types.",
+    content: refactorContent,
+  },
+] as const
 
 export const Plugin = define({
   id: "opencode.skill",
@@ -38,7 +90,7 @@ export const Plugin = define({
       editor.add(
         Skill.Info.make({
           id: Skill.ID.make("opencode"),
-          name: Skill.Name.make("OpenCode"),
+          name: Skill.Name.make("Anvil Code"),
           description: OpencodeDescription,
           path: AbsolutePath.make("skill://opencode/SKILL.md"),
           // With opencode:// fetch, its API section points there instead of the `opencode api` command.
@@ -57,6 +109,16 @@ export const Plugin = define({
           content: reportContent,
         }),
       )
+      for (const entry of practical)
+        editor.add(
+          Skill.Info.make({
+            id: Skill.ID.make(entry.id),
+            name: Skill.Name.make(entry.name),
+            description: entry.description,
+            path: AbsolutePath.make(`skill://${entry.id}/SKILL.md`),
+            content: entry.content,
+          }),
+        )
     })
   }),
 })
@@ -75,7 +137,7 @@ const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDia
     "",
     "These values were captured when the built-in report skill was registered. Verify them before publishing.",
     "",
-    `- opencode version: ${app.version}`,
+    `- Anvil Code version: ${app.version}`,
     `- install/channel: ${app.channel}`,
     `- OS: ${os.type()} ${os.release()} (${os.platform()} ${os.arch()}${emulated ? ", emulated on ARM64" : ""})`,
     `- Terminal: ${terminal()}`,
