@@ -26,6 +26,8 @@ pub(super) fn composer_stamp(s: &App, p: &Pal) -> u64 {
         (
             rune::Tracked::id(&s.composer),
             rune::Tracked::version(&s.composer),
+            rune::Tracked::version(&s.sessions),
+            rune::Tracked::version(&s.sidebar_inbox.branches),
             super::composer::composer_launch_token(s),
         ),
     )
@@ -111,27 +113,33 @@ pub(crate) fn draft_page(s: &App, p: &Pal, panel_sz: (f32, f32)) -> El {
             .child(super::draft_location::location(s, p, show_folder))
     });
     let after = crate::plugin_host::draft_composer_after_slots(s, p);
+    let dir = s.draft_dir();
+    let project = s.draft_project();
+    let proj_name = super::project_or_dir(project, dir);
     let content = col()
         .key("draft-content")
         .w_full()
-        .max_w(880.0)
-        .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
+        .max_w(720.0)
+        .child(super::home::landing::project_header(s, p, &proj_name))
         .child(wrap)
-        .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
+        .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)))
+        .child(super::home::landing::dashboard(s, p, project, dir, &proj_name));
     let above = match above_h {
-        Some(h) => el().key("above").h(h).shrink(),
-        None => el().key("above").grow(0.3),
+        Some(h) => el().key("above").h((h * 0.42).min(56.0)).shrink(),
+        None => el().key("above").h(40.0).shrink(),
     };
-    let root = col().key("draft").paint_order(-1).transition(rune::Transition::none()).grow(1.0).w_full();
-    #[cfg(not(target_arch = "wasm32"))]
-    let root = root.children(crate::egg::view::under(s).into_iter().flatten());
+    let root = col()
+        .key("draft")
+        .paint_order(-1)
+        .transition(rune::Transition::none())
+        .grow(1.0)
+        .w_full()
+        .child(super::home::landing::dot_backdrop(p));
     let root = root
         .child(row().key("header").h(48.0).pl(14.0).center_y().window_drag().child(collapsed_slot(s)))
         .child(above)
         .child(col().key("draft-column").w_full().px(24.0).center().child(content))
-        .child(el().key("below").grow(0.7))
+        .child(el().key("below").grow(1.0))
         .children(super::home::tip::new_session(s, p));
-    #[cfg(not(target_arch = "wasm32"))]
-    let root = root.children(crate::egg::view::over(s, p));
     root
 }

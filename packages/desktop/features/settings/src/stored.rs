@@ -16,6 +16,7 @@ pub(crate) const GLOBAL: &str = "opencode.global.dat";
 const V3: &str = "settings.v3";
 const RUNE: &str = "rune.settings";
 const LANGUAGE: &str = "language";
+const ANVIL_VISUALS: &str = "anvil.visuals";
 
 /// The flat keys kept in `settings.v3`, and where: (flat key, v3 section, v3 key).
 const SHARED: [(&str, &str, &str); 33] = [
@@ -71,9 +72,20 @@ pub fn load() -> Settings {
         (true, Some(rune), _) => rune,
         (_, rune, v3) => flat(rune.unwrap_or_else(|| json!({})), v3.as_ref(), language.as_ref()),
     };
-    let settings = Settings::from_json(&flat);
-    if before_split || corrupted_nav {
+    let mut settings = Settings::from_json(&flat);
+    let mut anvil_migrated = false;
+    if storage::read_json(GLOBAL, ANVIL_VISUALS).is_none() {
+        settings.tab_layout = crate::TabLayout::Vertical;
+        settings.sidebar_organize = crate::Organize::Customize;
+        settings.scheme = crate::Scheme::Dark;
+        settings.theme = opencode_ui::themes::DEFAULT.to_owned();
+        anvil_migrated = true;
+    }
+    if before_split || corrupted_nav || anvil_migrated {
         save(&settings);
+        if anvil_migrated {
+            storage::write_json(GLOBAL, ANVIL_VISUALS, &json!(true));
+        }
     }
     settings
 }

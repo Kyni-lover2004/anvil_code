@@ -213,7 +213,7 @@ choice! {
     /// keeping the variant preserves a saved `"projects"` value until the user picks a new option
     /// (its label, never offered, is Home's `home.projects`: official dropped the old one)
     /// while [`Organize::effective`] resolves it to Consolidated (local/dev) or Customize.
-    Organize { List => "list", "settings.experimental.sidebarOrganize.list", Projects => "projects", "home.projects", Customize => "customize", "settings.experimental.sidebarOrganize.customize", Recent => "recent", "settings.experimental.sidebarOrganize.recent", Consolidated => "consolidated", "settings.experimental.sidebarOrganize.consolidated" } default List
+    Organize { List => "list", "settings.experimental.sidebarOrganize.list", Projects => "projects", "home.projects", Customize => "customize", "settings.experimental.sidebarOrganize.customize", Recent => "recent", "settings.experimental.sidebarOrganize.recent", Consolidated => "consolidated", "settings.experimental.sidebarOrganize.consolidated" } default Customize
 }
 
 impl Organize {

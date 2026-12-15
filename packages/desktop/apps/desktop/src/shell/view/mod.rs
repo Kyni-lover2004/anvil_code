@@ -28,6 +28,7 @@ pub(crate) mod location_card;
 pub(crate) mod move_recovery;
 pub(crate) mod inbox;
 mod narrow;
+pub(crate) mod overview;
 #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 mod narrow_story;
 mod palette_sync;

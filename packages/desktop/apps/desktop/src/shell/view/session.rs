@@ -1,6 +1,7 @@
 mod host;
 pub(crate) mod pose;
 mod stamps;
+mod tick_rail;
 
 pub(crate) use host::CodeWrapState;
 
@@ -349,6 +350,9 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
     // Let the transcript and composer share the toggle's animated layout. Holding the old
     // column until settle sends the text past its destination, then snaps it back.
     let transcript_wrap = col().key("timeline-width-frame").grow(1.0).shrink().min_h(0.0).w_full();
+    let tick_overlay = displayed
+        .filter(|_| !opening_inert)
+        .and_then(|shown| tick_rail::view(s, p, shown));
     let timeline_stack = col()
         .key("timeline-stack")
         .grow(1.0)
@@ -357,6 +361,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, w
         .min_h(0.0)
         .w_full()
         .children(header_overlay)
+        .children(tick_overlay)
         .child(transcript_wrap.child(content));
     // In the narrow layout the wide sticky header (which hosts `find-bar`) is hidden, so mount
     // the Find bar as a full-width strip directly above the timeline (#2792).

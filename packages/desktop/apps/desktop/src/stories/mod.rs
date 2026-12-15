@@ -195,21 +195,19 @@ mod enabled {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn hidden_by_env() -> bool {
-        std::env::var_os("RUNE_PLAYGROUND").is_some_and(|v| v == "0")
+    fn enabled_by_env() -> bool {
+        std::env::var_os("RUNE_PLAYGROUND").is_some_and(|v| v == "1")
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn hidden_by_env() -> bool {
+    fn enabled_by_env() -> bool {
         false
     }
 
     /// Whether the storybook is enabled for this run: the opt-in static browser playground
     /// (`web-preview`), an explicit playground/story CLI flag (`--playground`, `--plan`,
-    /// `--list-stories`, `--stories`, `--story`), or a windowed debug build without
-    /// `RUNE_PLAYGROUND=0`. Normal release windowed launches and headless captures without
-    /// playground/story flags skip collecting `STORY_LIST` and boxing storybook closures before
-    /// window creation.
+    /// `--list-stories`, `--stories`, `--story`), or `RUNE_PLAYGROUND=1`. Normal windowed
+    /// Anvil Code launches skip the bottom storybook strip.
     pub(crate) fn playground_enabled() -> bool {
         if cfg!(all(target_arch = "wasm32", feature = "web-preview")) {
             return true;
@@ -220,7 +218,7 @@ mod enabled {
         if crate::headless() {
             return false;
         }
-        cfg!(debug_assertions) && !hidden_by_env()
+        enabled_by_env()
     }
 
     /// Whether this launch needs the collected scene/story tables (`--scene`, `--list-scenes`,

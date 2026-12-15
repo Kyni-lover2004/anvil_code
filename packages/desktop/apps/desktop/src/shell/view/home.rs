@@ -5,6 +5,7 @@ use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle};
 
 pub(crate) mod fold;
 pub(crate) mod browse;
+pub(crate) mod landing;
 pub(crate) mod list;
 pub(crate) mod projects;
 mod search;
@@ -130,6 +131,11 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     let switching_from_disabled_local = local_disabled && crate::servers::runtime::active(s).is_sidecar();
     if crate::launch::offline(s) && !servers::grouped(s) && !sidecar_auth && !switching_from_disabled_local {
         return no_server_home(s, p);
+    }
+    if !servers::grouped(s)
+        && let Some(page) = landing::home_page(s, p)
+    {
+        return page;
     }
     let panel = if panel_w > 0.0 { panel_w } else { 1280.0 / s.effective_zoom().max(1e-3) - s.sidebar_shown_w() - 16.0 };
     let window_w = if window[0] > 0.0 { window[0] } else { panel + s.sidebar_shown_w() + 16.0 };

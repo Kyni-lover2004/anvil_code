@@ -27,7 +27,7 @@ named_enum! {
         System => "system", "theme.scheme.system",
         Light => "light", "theme.scheme.light",
         Dark => "dark", "theme.scheme.dark",
-    } default_str System
+    } default_str Dark
 }
 
 impl Scheme {
@@ -51,7 +51,7 @@ named_enum! {
         Vertical => "vertical", "settings.general.row.interfaceMode.side",
         /// "Inbox": the sidebar sorts sessions by what needs you.
         Inbox => "inbox", "settings.general.row.interfaceMode.inbox",
-    } default Horizontal
+    } default Vertical
 }
 
 impl TabLayout {

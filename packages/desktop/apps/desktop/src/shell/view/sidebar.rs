@@ -12,6 +12,7 @@ mod auto_sections;
 pub(crate) mod customized;
 mod dock;
 pub(crate) mod list_stamp;
+pub(crate) mod meadow;
 mod menu;
 mod peek_chrome;
 pub(crate) mod grouping;
@@ -172,6 +173,7 @@ pub(crate) fn sidebar(s: &App, p: &Pal) -> El {
         .opacity(inner_opacity)
         .opacity_motion(inner_fade)
         .child(body)
+        .child(meadow::footer(s, p, w, peek_shown))
         .child(dim);
     // Lifted off the panel along its end edge while peeking; omit the shadows while docked
     // (`lift == 0.0`) so `VisualRare::shadows` stays unallocated across docked toggles while

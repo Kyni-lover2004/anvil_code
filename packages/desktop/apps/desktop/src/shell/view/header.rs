@@ -151,6 +151,7 @@ fn header_info_hash(s: &App, i: &SessionInfo) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
     let dir = s.queue.starts.directory(&i.id).unwrap_or(&i.directory);
+    let branch = s.sidebar_inbox.branches.get(crate::servers::runtime::active(s), dir);
     let generating = s
         .kernel
         .slots
@@ -164,6 +165,7 @@ fn header_info_hash(s: &App, i: &SessionInfo) -> u64 {
         i.parent.as_deref(),
         &*i.title,
         dir,
+        branch,
         i.project.as_str(),
         proj_id,
         listed,
@@ -310,6 +312,28 @@ fn header_in_with_toggle(
             title_box = title_box.child(row().key("working").size(16.0, 16.0).ml(4.0).mr(2.0).center().child(activity_ring_sized(p, 16.0)));
         }
         title_box = title_box.children(header_title(s, p, info, launch, slash_beat + 1));
+        if !compact && !s.narrow() {
+            if let Some(branch_name) = dir.and_then(|d| s.sidebar_inbox.branches.get(crate::servers::runtime::active(s), d)) {
+                title_box = title_box.child(
+                    row()
+                        .key("header-branch")
+                        .ml(8.0)
+                        .gap(5.0)
+                        .center_y()
+                        .shrink()
+                        .min_w(0.0)
+                        .child(icon(&ic::BRANCH, 13.0).color(p.icon_muted))
+                        .child(
+                            text(branch_name.to_owned())
+                                .font(TextStyle::new(12.5, 440.0).lh(16.0))
+                                .color(p.muted)
+                                .single_line()
+                                .truncate_fade()
+                                .max_w(140.0),
+                        ),
+                );
+            }
+        }
     }
     let crumbs = row().key("crumbs").gap(0.0).center_y().grow(1.0).min_w(0.0).child(location).child(title_box);
     // The actions: the Find bar and the `session.header` triggers (native context ring &
@@ -319,6 +343,7 @@ fn header_in_with_toggle(
         Some(info) => plugins::header_actions(s, p, info, t, compact, scope, precomputed_ctx),
         None => Vec::new(),
     };
+    let panel_bar = (info.is_some() && !compact && !s.narrow()).then(|| panel_pills(s, p));
     let actions = row()
         .key(session_scoped(scope, info, "header-actions"))
         .ml(6.0)
@@ -327,6 +352,7 @@ fn header_in_with_toggle(
         .children(status_el)
         .children(find_el.map(|bar| bar.shrink().min_w(0.0)))
         .children(slots)
+        .children(panel_bar)
         // Pulled back over its gap, so with the side region open it takes no room at all: the
         // actions end 12 from the header's end, as Desktop's do.
         .children(s.fixture_run.stage.is_none().then(|| {
@@ -407,12 +433,90 @@ fn header_actions_ctx(s: &App, reserve_side: bool, inset_end: f32, has_status: b
         inset_end.to_bits(),
         reserve_side,
         has_status,
-        has_find,
+        (
+            has_find,
+            s.side_open(),
+            s.bottom_open(),
+            s.is_review_active(),
+            s.active_browser_tab_id().is_some(),
+            super::overview::is_forced(s),
+        ),
         plugins::version(s),
         crate::plugin_host::header_surfaces_version(s),
     )
         .hash(&mut h);
     h.finish()
+}
+
+/// Alow-style compact segmented top-right pill capsule (`Overview`, `Changes`, `Preview`, `Terminal`).
+fn panel_pills(s: &App, p: &Pal) -> El {
+    let ru = opencode_i18n::locale().id().starts_with("ru");
+    let overview_on = s.side_open() && (super::overview::is_forced(s) || s.resolve_side_region().is_none());
+    let review_on = s.side_open() && !overview_on && s.is_review_active();
+    let browser_on = s.active_browser_tab_id().is_some();
+    let terminal_on = s.bottom_open();
+    let capsule_bg = if p.dark { rune::color::hex("#1c1c1c").unwrap_or(p.bg_deep) } else { p.bg_deep };
+    let pill = |key: &'static str, glyph: &'static rune::Icon, label: &str, active: bool| -> El {
+        let ink = if active { p.text } else { p.muted };
+        let icon_ink = if active { p.text } else { p.icon_muted };
+        let mut b = row()
+            .key(key)
+            .role("button")
+            .label(label.to_owned())
+            .h(22.0)
+            .px(8.0)
+            .gap(5.0)
+            .center_y()
+            .radius(6.0)
+            .focus_inset(p)
+            .hover_motion(INSTANT, INSTANT)
+            .child(icon(glyph, 13.0).color(icon_ink))
+            .child(text(label.to_owned()).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(ink).single_line());
+        b = if active { b.fill(p.standard.surface) } else { b.hover(p.hover).press(p.pressed) };
+        b
+    };
+
+    let overview_label = if ru { "Обзор" } else { "Overview" };
+    row()
+        .key("header-alow-pills")
+        .h(28.0)
+        .px(3.0)
+        .gap(2.0)
+        .center_y()
+        .radius(8.0)
+        .fill(capsule_bg)
+        .border(1.0, p.border)
+        .child(pill("alow-pill-overview", &ic::LAYOUT_RIGHT, overview_label, overview_on).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            if !s.side_open() {
+                super::overview::set_forced(s, true);
+                s.toggle_side_region(tx);
+            } else if super::overview::is_forced(s) || s.resolve_side_region().is_none() {
+                super::overview::set_forced(s, false);
+                s.toggle_side_region(tx);
+            } else {
+                super::overview::set_forced(s, true);
+            }
+        }))
+        .child(pill("alow-pill-changes", &ic::REVIEW, t!("plugin.review.mobile.title.other"), review_on).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            let was_forced = super::overview::is_forced(s);
+            super::overview::set_forced(s, false);
+            if s.side_open() && !was_forced && s.is_review_active() {
+                s.toggle_side_region(tx);
+            } else {
+                s.run_command("review.open", tx);
+            }
+        }))
+        .child(pill("alow-pill-preview", &ic::GLOBE, t!("navigation.layout.preview"), browser_on).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            super::overview::set_forced(s, false);
+            s.run_command("browser.open", tx);
+        }))
+        .child(pill("alow-pill-terminal", &ic::TERMINAL, t!("plugin.terminal.tab.title"), terminal_on).on_press(|s: &mut App, tx: &mut Tx| {
+            tx.instant();
+            s.run_command("terminal.toggle", tx);
+        }))
 }
 
 fn session_scoped(scope: &str, info: Option<&SessionInfo>, key: &str) -> String {

@@ -156,23 +156,27 @@ pub fn side_region<H: PanelsHost + 'static>(
                 let bottom_corners = open.bottom_corners;
                 // Leave the `region_with` placeholder unmodified for Rune's `same_root_el` reuse.
                 let body = rune::region_with(body_key, open.body_inputs, || {
-                    let inner = match open.reg.as_deref() {
-                        Some(reg) => region_body(
-                            host,
-                            p,
-                            reg,
-                            open.panes,
-                            open.body_w,
-                            open.exact_col_h,
-                            open.body_col_h,
-                            scale,
-                            open.ratio,
-                            open.pose_target,
-                            open.held,
-                            (open.cs_key.as_deref(), open.csp_key.as_deref()),
-                            (open.pane_visible, prep.in_strip, open.unlisted),
-                        ),
-                        None => empty_side_body(),
+                    let inner = if host.side_overview_forced() {
+                        host.side_overview(p, open.body_w).unwrap_or_else(empty_side_body)
+                    } else {
+                        match open.reg.as_deref() {
+                            Some(reg) => region_body(
+                                host,
+                                p,
+                                reg,
+                                open.panes,
+                                open.body_w,
+                                open.exact_col_h,
+                                open.body_col_h,
+                                scale,
+                                open.ratio,
+                                open.pose_target,
+                                open.held,
+                                (open.cs_key.as_deref(), open.csp_key.as_deref()),
+                                (open.pane_visible, prep.in_strip, open.unlisted),
+                            ),
+                            None => host.side_overview(p, open.body_w).unwrap_or_else(empty_side_body),
+                        }
                     };
                     wrap_side_body_inner(inner)
                 });

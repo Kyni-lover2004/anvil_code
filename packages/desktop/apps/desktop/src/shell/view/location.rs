@@ -30,6 +30,8 @@ pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>,
         Some(w) => [name, " / ", w].concat(),
         None => name.to_owned(),
     };
+    let _ = project;
+    let folder_ink = if p.dark { rune::color::hex("#d4829c").unwrap_or(p.icon_muted) } else { p.icon_muted };
     let mut t = row()
         .key(TRIGGER)
         .role("button")
@@ -46,7 +48,7 @@ pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>,
         .hover_group()
         .hover_motion(crate::view::INSTANT, crate::view::INSTANT)
         .menu_button(TRIGGER, |s: &mut App, tx: &mut Tx| super::location_card::open_card(s, tx))
-        .child(crumb(crate::icons::badge(s, p, project, name).key("location-icon"), launch, 0));
+        .child(crumb(rune::icon(&ic::FOLDER, 15.0).color(folder_ink).key("location-icon"), launch, 0));
     if collapse < 2 {
         t = t.child(crumb(text(name.to_owned()).key("location-project").font(LABEL).color(ink).group_color(p.text).single_line().dir(rune::Direction::Auto), launch, 1));
     }

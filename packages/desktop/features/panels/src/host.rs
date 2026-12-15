@@ -305,4 +305,16 @@ pub trait PanelsHost: opencode_kernel::AppEnv {
     fn open_browser_tab_externally(&mut self, id: u64, tx: &mut Tx) {
         let _ = (id, tx);
     }
+    /// Native task overview rendered in the right side panel when forced or empty.
+    fn side_overview(&self, _p: &Pal, _width: f32) -> Option<El> {
+        None
+    }
+    /// Whether the right side panel should display the native task overview even when tabs exist.
+    fn side_overview_forced(&self) -> bool {
+        false
+    }
+    /// Fingerprint for side overview reactivity.
+    fn side_overview_stamp(&self) -> u64 {
+        0
+    }
 }

@@ -417,19 +417,29 @@ fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
     Ok(destination)
 }
 
-/// Looks up the user's installed opencode CLI (resolved PATH, standard install dirs, then
-/// official OpenCode Desktop's staged/bundled CLI).
+/// Looks up the user's installed opencode CLI (official OpenCode Desktop's staged/bundled
+/// v2 CLI first, then resolved PATH and standard install dirs).
 fn find_system_or_official_cli(env: &BTreeMap<String, String>) -> Option<Vec<String>> {
+    // 1. Official OpenCode Desktop's staged CLI (<official_userData>/cli/<newest>/opencode-cli).
+    if let Some(staged) = find_official_staged_cli() {
+        return Some(command_for_path(&staged));
+    }
+
+    // 2. Official OpenCode Desktop's bundled app resources (guaranteed v2 `serve --service`).
+    if let Some(app_cli) = find_official_app_cli() {
+        return Some(command_for_path(&app_cli));
+    }
+
     let current_exe = std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok());
     let current_exe = current_exe.as_deref();
-    // 1. Search PATH (using the login-shell PATH loaded on Unix).
+    // 3. Search PATH (using the login-shell PATH loaded on Unix).
     if let Some(path_var) = env.get("PATH").or_else(|| env.get("Path"))
         && let Some(cmd) = search_path(path_var, current_exe)
     {
         return Some(cmd);
     }
 
-    // 2. Standard user install locations.
+    // 4. Standard user install locations.
     let bin_name = cli_binary_name();
     let mut candidates = Vec::new();
     if let Some(home) = rune::dirs::home_from(|k| std::env::var_os(k)) {
@@ -447,17 +457,10 @@ fn find_system_or_official_cli(env: &BTreeMap<String, String>) -> Option<Vec<Str
         candidates.push(PathBuf::from("/usr/local/bin/opencode"));
         candidates.push(PathBuf::from("/usr/bin/opencode"));
     }
-    if let Some(found) = candidates.into_iter().find(|p| p.is_file() && !is_desktop_self_or_packaged_gui(p, current_exe)) {
-        return Some(command_for_path(&found));
-    }
-
-    // 3. Official OpenCode Desktop's staged CLI (<official_userData>/cli/<newest>/opencode-cli).
-    if let Some(staged) = find_official_staged_cli() {
-        return Some(command_for_path(&staged));
-    }
-
-    // 4. Official OpenCode Desktop's bundled app resources.
-    find_official_app_cli().map(|p| command_for_path(&p))
+    candidates
+        .into_iter()
+        .find(|p| p.is_file() && !is_desktop_self_or_packaged_gui(p, current_exe))
+        .map(|found| command_for_path(&found))
 }
 
 /// The desktop app's own executable, or the packaged desktop's `<prefix>/bin/opencode` (the Linux

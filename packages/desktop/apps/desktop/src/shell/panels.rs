@@ -138,6 +138,18 @@ impl PanelsHost for App {
         dragging
     }
 
+    fn side_overview(&self, p: &opencode_ui::palette::Pal, width: f32) -> Option<El> {
+        crate::view::overview::panel(self, p, width)
+    }
+
+    fn side_overview_forced(&self) -> bool {
+        crate::view::overview::is_forced(self)
+    }
+
+    fn side_overview_stamp(&self) -> u64 {
+        crate::view::overview::stamp(self)
+    }
+
     fn sidebar_flying(&self) -> bool {
         crate::view::sidebar::docked_flight(self)
     }
