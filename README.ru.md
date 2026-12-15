@@ -1,114 +1,125 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">Открытый AI-агент для программирования.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
+<div align="center">
+
+<br />
+
+<img src="packages/desktop/apps/desktop/assets/icon-prod/art-512.png" alt="Anvil Code" width="88" height="88" />
+
+<h1>Anvil Code</h1>
+
+<p>
+  <strong>Тёмный нативный клиент на Rust и Metal для ИИ-агентов разработки.</strong><br />
+  Визуальная эстетика в духе Alow поверх открытого движка OpenCode.
 </p>
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
+<p>
+  <code>Rust + Metal (Rune)</code> &nbsp;·&nbsp; <code>macOS Apple Silicon</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Computer Use</code>
 </p>
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+<p>
+  <a href="README.md">English</a> &nbsp;·&nbsp; <strong>Русский</strong>
+</p>
+
+<br />
+
+</div>
 
 ---
 
-### Установка
+## О проекте
 
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
+**Anvil Code** объединяет бэкенд агентов OpenCode с нативным тёмным интерфейсом в духе [Alow](https://alow.me/): глубокие графитовые поверхности `#141414` / `#171717`, пиксель-арт анимации без визуального шума, структурированный выбор моделей и уровней мышления, аналитика контекста по ходам и нативная автоматизация macOS и браузера.
 
-# Менеджеры пакетов
-npm i -g @opencode/cli@latest      # или bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS и Linux (рекомендуем, всегда актуально)
-brew install opencode              # macOS и Linux (официальная формула brew, обновляется реже)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # любая ОС
-nix run github:anomalyco/opencode  # Nix
+<br />
+
+## Визуал и интерфейс
+
+- **Стартовая заставка ковки** — при каждом запуске на фоне `#141414` появляется пиксельная наковальня с горящим кодом `< />`, по которой дважды бьёт молот с разлётом искр, после чего заставка плавно растворяется в рабочую область ([`splash.rs`](packages/desktop/apps/desktop/src/shell/view/splash.rs)).
+- **Ночная палитра Alow** — обсидиановые поверхности (`#141414` фон, `#171717` панели, `#1c1c1c` капсулы), боковая панель с группировкой по папкам проектов (`#d4829c`) и автоматической одноразовой настройкой профиля `"anvil.visuals"` ([`themes.rs`](packages/desktop/crates/opencode-ui/src/themes.rs), [`stored.rs`](packages/desktop/features/settings/src/stored.rs)).
+- **Компактный выбор моделей** — верхняя панель быстрых фильтров-пилюль (`All`, подключённые провайдеры с логотипами и счётчиками, изумрудный фильтр `Free`), секционные разделители с подсчётом, иконки семейств моделей и аккуратные правые бейджи источников и тегов (`Free`, `Latest`) без длинных приписок в одну строку ([`dialog.rs`](packages/desktop/crates/session-view/src/pickers/dialog.rs), [`models.rs`](packages/desktop/crates/session-view/src/pickers/host/models.rs)).
+- **Цветовая шкала мышления** — нарастающие деления `bars_icon` и спокойные цветовые акценты для `Default`, `Low`, `Medium`, `High` и `XHigh` в кнопке композера, выпадающем меню и всплывающем `flyout`-окне ([`effort_style.rs`](packages/desktop/crates/session-view/src/pickers/effort_style.rs), [`view.rs`](packages/desktop/crates/session-view/src/pickers/view.rs), [`flyout.rs`](packages/desktop/crates/session-view/src/pickers/flyout.rs)).
+- **Шапка-капсула, стартовый экран и обзор задачи** — переключатель `[ Обзор | Изменения | Превью | Терминал ]` ([`header.rs`](packages/desktop/apps/desktop/src/shell/view/header.rs)), правый ползунок навигации по сообщениям ([`tick_rail.rs`](packages/desktop/apps/desktop/src/shell/view/session/tick_rail.rs)), точечная матрица проекта ([`landing.rs`](packages/desktop/apps/desktop/src/shell/view/home/landing.rs)) и панель расхода токенов с кнопкой сжатия сессии ([`overview.rs`](packages/desktop/apps/desktop/src/shell/view/overview.rs)).
+
+<br />
+
+## Контекстный маскот на пиксельной поляне
+
+Анимации в левом нижнем углу сайдбара не случайны — они напрямую связаны с тем, что сейчас делает агент в активной сессии ([`sidebar/meadow/`](packages/desktop/apps/desktop/src/shell/view/sidebar/meadow/mod.rs)):
+
+| Состояние сессии | Источник сигнала | Поведение маскота и сцены |
+| :--- | :--- | :--- |
+| **Правка и сборка кода** | `edit`, `write`, `patch`, `codemode` | **Ковка (`forge`)** — Clawd бьёт молотком по пиксельной наковальне с раскалённым металлом и искрами |
+| **Команды в терминале** | `shell`, `bash`, `!`-заметка | **Терминал (`shell`)** — работает рядом с мигающим экраном `>_` |
+| **Чтение файлов** | `read`, `list`, `view`, `open_file` | **Чтение (`read`)** — держит пиксельный документ и водит взглядом по строкам |
+| **Поиск / Браузер / GUI** | `grep`, `glob`, `websearch`, `browser_*`, `computer_*` | **Поиск (`scan`)** — прочёсывает поляну с пиксельной лупой |
+| **Размышление** | Активный блок `Part::Reasoning` | **Думает (`think`)** — поднимает взгляд под анимированными облачками мыслей |
+| **Подагенты** | `running_subagents` / `subagent` | **Команда (`agents`)** — по поляне бегают `1–3` мини-помощника |
+| **Сжатие контекста** | `Message::Compaction` | **Сжатие (`compact`)** — ритмичная анимация сжатия `> <` |
+| **Запрос разрешения / вопроса** | Открытый `Pending::Permission` / `Form` | **Ожидание (`?`)** — крабик замирает с плавающим вопросительным знаком `#ece2a8` |
+| **Набор запроса** | Непустое поле ввода | **Наблюдение (`Peek`)** — выглядывает у левого края травы |
+| **Завершение / Ошибка** | Успешный финал или `has_error` | **Финал / Сбой** — машет клетчатым флагом (`^ ^`) или трясётся (`x x` + `!`) |
+
+<br />
+
+## Архитектура и оптимизации
+
+```
+Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
+├── Нативная оболочка (Rust + Metal / Rune)
+│   ├── shell/view/splash.rs               ── Пиксельная ковка на старте и плавный fade-out
+│   ├── shell/view/sidebar/meadow/
+│   │   ├── state.rs                       ── O(1)-чтение хвоста сессии (Tracked::untracked и Paused)
+│   │   ├── art.rs                         ── Векторные пиксель-спрайты на базе Shape
+│   │   └── mod.rs                         ── Частичная перерисовка RetainedRegion (33 мс / 90 мс)
+│   ├── crates/session-view/src/pickers/
+│   │   ├── dialog.rs и effort_style.rs    ── Панель провайдеров, чистые бейджи и шкала мышления
+│   │   └── host/models.rs                 ── Кэшируемая фильтрация моделей и группы Free
+│   ├── shell/view/{home/landing.rs, overview.rs, header.rs, session/tick_rail.rs}
+│   └── plugin_host/native/computer_use.rs ── Асинхронный off-UI контроль macOS
+├── Встроенный Client MCP и плагины браузера
+│   ├── features/workspace-tools/rune_mcp  ── Ограничение UI-инструментов только локальной машиной
+│   └── plugins/browser/{init.js,mcp.js}   ── Прекомпилированные .psbc действия браузера
+└── Sidecar-движок
+    └── sidecar/cli.rs                     ── Приоритет актуального v2 CLI над старым бинарником из PATH
 ```
 
-> [!TIP]
-> Перед установкой удалите версии старше 0.1.x.
+### Основные технические решения
 
-### Десктопное приложение (BETA)
+1. **Модульный рендер и минимальные перестройки дерева**
+   - Маскот разнесён на `state.rs` (классификация активности), `art.rs` (пиксель-арт и пропсы) и `mod.rs` (`RetainedRegion`), соблюдая лимит репозитория до 800 строк на файл (`14/14` guardrails).
+   - Инспектор сессии читает только последние `1–2` сообщения за `O(1)` через `Tracked::untracked` и `rune::tracked::Paused`, не вызывая лишних пересчётов окна на каждом токене стриминга.
 
-OpenCode также доступен как десктопное приложение. Скачайте его с [opencode.ai/download](https://opencode.ai/download).
+2. **Асинхронный нативный Computer Use (`computer_*`)**
+   - Модуль [`computer_use.rs`](packages/desktop/apps/desktop/src/plugin_host/native/computer_use.rs) реализует `computer_screenshot`, `computer_windows`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll` и `computer_open_app` только для локальных сессий (`is_host_control_tool`).
+   - Скриншоты (`screencapture` + `sips`), список окон (`CGWindowListCopyWindowInfo`) и ввод событий (`CGEvent`) выполняются в фоновых задачах `rune::task::spawn` без блокировки UI-потока.
 
-| Платформа             | Загрузка                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm` или AppImage        |
+3. **Расширенная автоматизация браузера (`browser_*`)**
+   - В [`plugins/browser/mcp.js`](packages/desktop/plugins/browser/mcp.js) и [`init.js`](packages/desktop/plugins/browser/init.js) добавлены `browser_click`, `browser_fill`, `browser_press`, `browser_scroll` и `browser_wait` с привязкой к `@eN` accessibility-ссылкам.
 
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+4. **Релизная упаковка и замеры производительности**
+   - Скрипт [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) собирает `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) с полным набором TCC-описаний в `Info.plist` и подписью бандла.
+   - По headless-профилю Metal `--snap` (`1280×800`, 60 fps) среднее CPU-время кадра в собранном пакете составляет **`2.0–2.3 мс`** при `0` просадках свыше бюджета `16.67 мс`.
+
+<br />
+
+## Сборка и запуск (macOS Apple Silicon)
+
+```zsh
+# Релизная сборка, генерация Info.plist и подпись Anvil Code.app
+bash packages/desktop/apps/desktop/scripts/package-anvil.sh
+
+# Перезапуск приложения
+killall opencode-desktop 2>/dev/null; open "../Anvil Code.app"
 ```
 
-#### Каталог установки
+### Права macOS для Computer Use
 
-Скрипт установки устанавливает OpenCode в `$HOME/.opencode/bin`.
+Чтобы агенты могли делать снимки экрана и управлять интерфейсом, выдай **Anvil Code** разрешения в **Системные настройки → Конфиденциальность и безопасность**:
 
-### Agents
-
-В OpenCode есть два встроенных агента, между которыми можно переключаться клавишей `Tab`.
-
-- **build** - По умолчанию, агент с полным доступом для разработки
-- **plan** - Агент только для чтения для анализа и изучения кода
-  - По умолчанию запрещает редактирование файлов
-  - Запрашивает разрешение перед выполнением bash-команд
-  - Идеален для изучения незнакомых кодовых баз или планирования изменений
-
-Также включен сабагент **general** для сложных поисков и многошаговых задач.
-Он используется внутренне и может быть вызван в сообщениях через `@general`.
-
-Подробнее об [agents](https://opencode.ai/docs/agents).
-
-### Документация
-
-Больше информации о том, как настроить OpenCode: [**наши docs**](https://opencode.ai/docs).
-
-### Вклад
-
-Если вы хотите внести вклад в OpenCode, прочитайте [contributing docs](./CONTRIBUTING.md) перед тем, как отправлять pull request.
-
-### Разработка на базе OpenCode
-
-Если вы делаете проект, связанный с OpenCode, и используете "opencode" как часть имени (например, "opencode-dashboard" или "opencode-mobile"), добавьте примечание в README, чтобы уточнить, что проект не создан командой OpenCode и не аффилирован с нами.
+- **Запись экрана и системного звука** — для скриншотов и координат окон.
+- **Универсальный доступ (Accessibility)** — для кликов, скролла и ввода с клавиатуры.
 
 ---
 
-**Присоединяйтесь к нашему сообществу** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+<p align="center">
+  Собрано на базе <a href="https://github.com/anomalyco/opencode">OpenCode</a> — независимая кастомная сборка, не аффилированная с командой OpenCode.
+</p>

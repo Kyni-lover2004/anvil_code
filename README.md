@@ -15,6 +15,10 @@
   <code>Rust + Metal (Rune)</code> &nbsp;·&nbsp; <code>macOS Apple Silicon</code> &nbsp;·&nbsp; <code>60 fps UI</code> &nbsp;·&nbsp; <code>Native Computer Use</code>
 </p>
 
+<p>
+  <strong>English</strong> &nbsp;·&nbsp; <a href="README.ru.md">Русский</a>
+</p>
+
 <br />
 
 </div>
@@ -23,22 +27,23 @@
 
 ## Overview
 
-**Anvil Code** combines OpenCode's provider-agnostic agent backend with a custom nocturnal interface inspired by [Alow](https://alow.me/): flat `#141414` / `#171717` graphite surfaces, crisp pixel-art craft, real-time session context analytics, native macOS desktop &amp; browser automation, and a context-linked pixel mascot that forges beside an anvil as your agent writes code.
+**Anvil Code** pairs OpenCode's provider-agnostic agent runtime with a custom nocturnal desktop interface inspired by [Alow](https://alow.me/): flat `#141414` / `#171717` graphite surfaces, crisp pixel-art animations, an organized model &amp; thinking effort picker, real-time session context analytics, and native macOS desktop &amp; browser automation.
 
 <br />
 
 ## Aesthetic &amp; Interface
 
-- **Nocturnal Alow Palette** — Deep obsidian surfaces (`#141414` canvas, `#171717` panels, `#1c1c1c` capsules), vertical project-grouped sidebar with rose-pink (`#d4829c`) folder leads, and a one-time `"anvil.visuals"` settings migration ([`themes.rs`](packages/desktop/crates/opencode-ui/src/themes.rs), [`stored.rs`](packages/desktop/features/settings/src/stored.rs)).
-- **Capsule Header &amp; Tick Rail** — Compact `[ Overview | Changes | Preview | Terminal ]` capsule header ([`header.rs`](packages/desktop/apps/desktop/src/shell/view/header.rs)) paired with a right-edge prompt jump rail ([`tick_rail.rs`](packages/desktop/apps/desktop/src/shell/view/session/tick_rail.rs)).
-- **Project Landing Dashboard** — Radial dot-matrix backdrop with project header, recent tasks, instructions, and workspace folders ([`landing.rs`](packages/desktop/apps/desktop/src/shell/view/home/landing.rs)).
-- **Task Overview Panel** — Live turn status, git branch/worktree context, turn-by-turn dot-matrix token usage graph, one-click `Compact session`, and changed files summary ([`overview.rs`](packages/desktop/apps/desktop/src/shell/view/overview.rs)).
+- **Startup Forge Splash** — Every launch opens cleanly in `#141414` with a centered pixel-art anvil, glowing `< />` code billet, and animated blacksmith hammer strikes with golden forge sparks before cross-fading into your workspace ([`splash.rs`](packages/desktop/apps/desktop/src/shell/view/splash.rs)).
+- **Nocturnal Alow Palette** — Deep obsidian surfaces (`#141414` canvas, `#171717` panels, `#1c1c1c` capsules), vertical project-grouped sidebar with rose-pink (`#d4829c`) folder leads, and a one-time `"anvil.visuals"` theme setup ([`themes.rs`](packages/desktop/crates/opencode-ui/src/themes.rs), [`stored.rs`](packages/desktop/features/settings/src/stored.rs)).
+- **Organized Model Picker** — Compact provider filter strip (`All`, connected providers with brand icons &amp; counts, emerald `Free` tag filter), clean section dividers, model family icons, and right-aligned source badges instead of cramped inline provider strings ([`dialog.rs`](packages/desktop/crates/session-view/src/pickers/dialog.rs), [`models.rs`](packages/desktop/crates/session-view/src/pickers/host/models.rs)).
+- **Tiered Thinking Effort Scale** — Stepped signal-bar indicators and refined nocturnal accent tints across `Default`, `Low`, `Medium`, `High`, and `XHigh` in the composer pill, dropdown menu, and hover flyout ([`effort_style.rs`](packages/desktop/crates/session-view/src/pickers/effort_style.rs), [`view.rs`](packages/desktop/crates/session-view/src/pickers/view.rs), [`flyout.rs`](packages/desktop/crates/session-view/src/pickers/flyout.rs)).
+- **Capsule Header, Landing &amp; Task Overview** — Compact `[ Overview | Changes | Preview | Terminal ]` capsule header ([`header.rs`](packages/desktop/apps/desktop/src/shell/view/header.rs)), right-edge prompt jump rail ([`tick_rail.rs`](packages/desktop/apps/desktop/src/shell/view/session/tick_rail.rs)), radial dot-matrix project landing ([`landing.rs`](packages/desktop/apps/desktop/src/shell/view/home/landing.rs)), and turn-by-turn token context drawer ([`overview.rs`](packages/desktop/apps/desktop/src/shell/view/overview.rs)).
 
 <br />
 
 ## Context-Linked Pixel Meadow &amp; Anvil Mascot
 
-Instead of idle timers or random loops, the bottom-left pixel meadow is deterministically bound to what the active session is doing right now ([`sidebar/meadow/`](packages/desktop/apps/desktop/src/shell/view/sidebar/meadow/mod.rs)):
+Instead of random idle timers, the bottom-left pixel meadow is deterministically bound to live session activity ([`sidebar/meadow/`](packages/desktop/apps/desktop/src/shell/view/sidebar/meadow/mod.rs)):
 
 | Live Session State | Source Signal | Mascot &amp; Scene Behaviour |
 | :--- | :--- | :--- |
@@ -60,37 +65,40 @@ Instead of idle timers or random loops, the bottom-left pixel meadow is determin
 ```
 Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 ├── Native UI Shell (Rust + Metal / Rune)
+│   ├── shell/view/splash.rs               ── Pixel anvil-forging startup animation & smooth fade
 │   ├── shell/view/sidebar/meadow/
-│   │   ├── state.rs   ── O(1) tail inspection via Tracked::untracked & Paused
-│   │   ├── art.rs     ── Pure Shape vector/pixel primitives & forge props
-│   │   └── mod.rs     ── RetainedRegion partial redraws (33 ms active / 90 ms idle)
+│   │   ├── state.rs                       ── O(1) tail inspection via Tracked::untracked & Paused
+│   │   ├── art.rs                         ── Pure Shape pixel sprites & forge props
+│   │   └── mod.rs                         ── RetainedRegion partial redraws (33 ms active / 90 ms idle)
+│   ├── crates/session-view/src/pickers/
+│   │   ├── dialog.rs & effort_style.rs    ── Provider filter bar, clean badges & thinking tiers
+│   │   └── host/models.rs                 ── Cached & Free-aware model filtering
 │   ├── shell/view/{home/landing.rs, overview.rs, header.rs, session/tick_rail.rs}
 │   └── plugin_host/native/computer_use.rs ── Async off-UI macOS automation
 ├── Built-in Client MCP & Browser Plugins
 │   ├── features/workspace-tools/rune_mcp  ── Local-only host tool gating
 │   └── plugins/browser/{init.js,mcp.js}   ── Precompiled .psbc browser actions
 └── Sidecar Runtime
-    └── sidecar/cli.rs ── Prioritizes bundled/official v2 CLI over legacy PATH binaries
+    └── sidecar/cli.rs                     ── Prioritizes bundled/official v2 CLI over legacy PATH binaries
 ```
 
-### Key Architectural Changes &amp; Performance Work
+### Key Technical Changes
 
-1. **Modular Meadow Pipeline &amp; Zero-Leak Reactivity**
-   - Split the sidebar mascot into `state.rs` (activity classifier + state machine), `art.rs` (pixel sprites &amp; forge props), and `mod.rs` (`RetainedRegion` lifecycle), keeping every source file cleanly beneath the repository's 800-line ceiling (`14/14` guardrails passing).
-   - Reads live session transcripts via `Tracked::untracked` and `rune::tracked::Paused`, scanning only the tail `1–2` messages in `O(1)` without triggering full-window relayouts on token deltas.
-   - Crisp whole-pixel sprite snapping and Retina-aligned shapes eliminate sub-pixel shimmer during walks, hops, and breeze sways.
+1. **Modular UI &amp; Zero-Leak Reactivity**
+   - The meadow mascot (`state.rs` / `art.rs` / `mod.rs`) scans only the tail `1–2` transcript messages in `O(1)` via `Tracked::untracked` and `rune::tracked::Paused`, avoiding full-window relayouts on token deltas while honoring the 800-line per-file guardrail.
+   - `splash.rs` drives deterministic 60 fps pixel frames off the kernel simulation clock (`*s.clock`) and hands focus cleanly back to the workspace once ready.
 
 2. **Off-UI Native macOS Computer Use (`computer_*`)**
-   - Implemented [`computer_use.rs`](packages/desktop/apps/desktop/src/plugin_host/native/computer_use.rs) directly on the host MCP bridge (`rune_mcp`), isolated strictly to local machine sessions (`is_host_control_tool`).
-   - All screen captures (`screencapture` + `sips` resize capped at `1440 px` JPEG with exact logical coordinate mapping for Retina displays), window enumeration (`CGWindowListCopyWindowInfo`), and CoreGraphics input (`CGEvent` / clipboard-preserved Unicode typing) execute asynchronously on background worker threads (`rune::task::spawn`) so frame pacing stays unaffected.
+   - [`computer_use.rs`](packages/desktop/apps/desktop/src/plugin_host/native/computer_use.rs) exposes `computer_screenshot`, `computer_windows`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, and `computer_open_app` for local sessions (`is_host_control_tool`).
+   - Captures (`screencapture` + `sips` resize), window lookup (`CGWindowListCopyWindowInfo`), and CoreGraphics events run asynchronously via `rune::task::spawn` off the UI thread.
 
-3. **Full Browser Automation Fallback (`browser_*`)**
-   - Extended [`plugins/browser/mcp.js`](packages/desktop/plugins/browser/mcp.js) and [`init.js`](packages/desktop/plugins/browser/init.js) with `browser_click`, `browser_fill`, `browser_press`, `browser_scroll`, and `browser_wait` mapped directly to `@eN` accessibility refs, plus expanded interactive roles and state extraction (`value`, `checked`, `disabled`).
+3. **Expanded Browser Automation (`browser_*`)**
+   - [`plugins/browser/mcp.js`](packages/desktop/plugins/browser/mcp.js) and [`init.js`](packages/desktop/plugins/browser/init.js) add `browser_click`, `browser_fill`, `browser_press`, `browser_scroll`, and `browser_wait` bound to `@eN` accessibility refs.
 
 4. **Stable Release Packaging &amp; Sidecar Resolution**
-   - Added [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) compiling with `--profile release-thin` (`lto = "thin"`, `codegen-units = 16`), `OPENCODE_RUNE_BUILD_CHANNEL=stable` (activating both built-in browser and Office engine feeds), and full macOS TCC privacy descriptions in `Info.plist`.
-   - Updated [`sidecar/cli.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli.rs) to resolve modern `opencode-cli` (`v2.4.6`+) before stale Homebrew `PATH` binaries (`1.x`).
-   - Verified headless Metal `--snap` benchmarks of the packaged `release-thin` binary (`1280×800`, 60 fps): **`0.97–1.47 ms` mean CPU frame time**, **`0` frames over the `16.67 ms` budget**.
+   - [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) builds `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) with TCC privacy descriptions in `Info.plist` and ad-hoc code signing.
+   - [`sidecar/cli.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli.rs) prefers modern `opencode-cli` builds over stale `PATH` binaries (`1.x`).
+   - Verified headless Metal `--snap` benchmarks of the packaged `release-thin` binary (`1280×800`, 60 fps): **`2.0–2.3 ms` mean CPU frame time**, **`0` frames over the `16.67 ms` budget**.
 
 <br />
 
@@ -101,12 +109,12 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 bash packages/desktop/apps/desktop/scripts/package-anvil.sh
 
 # Launch (terminates any stale instance first)
-killall opencode-desktop 2>/dev/null; open "Anvil Code.app"
+killall opencode-desktop 2>/dev/null; open "../Anvil Code.app"
 ```
 
 ### macOS Permissions for Computer Use
 
-For full desktop automation (`computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`), grant **Anvil Code** access in **System Settings → Privacy &amp; Security**:
+For desktop automation (`computer_*`), grant **Anvil Code** access in **System Settings → Privacy &amp; Security**:
 
 - **Screen &amp; System Audio Recording** — captures screens and window bounds.
 - **Accessibility** — posts CoreGraphics mouse, scroll, and keyboard events.
