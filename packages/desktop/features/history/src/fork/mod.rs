@@ -203,7 +203,7 @@ fn is_root_session(host: &dyn ForkHost, session: &str) -> bool {
 }
 
 fn has_visible_user_message(host: &dyn ForkHost, session: &str) -> bool {
-    let revert = host.session(session).and_then(SessionInfo::revert);
+    let revert = host.session(session).and_then(SessionInfo::revert_hidden);
     let Some(t) = host.transcript(session) else { return false };
     match revert {
         None => t.has_user_message(),
@@ -330,7 +330,7 @@ fn create_fixture_fork(host: &mut dyn ForkHost, session: &str, before_message: O
             ..Default::default()
         },
     };
-    let revert = host.session(session).and_then(SessionInfo::revert);
+    let revert = host.session(session).and_then(SessionInfo::revert_hidden);
     let copied: Vec<Message> = host
         .transcript(session)
         .map(|t| {
@@ -403,7 +403,7 @@ pub fn close(host: &mut dyn ForkHost, restore_focus: bool) {
 /// All non-empty user messages of the open session, newest first (`fork-dialog.tsx`).
 pub fn messages(host: &dyn ForkHost) -> Vec<ForkableMessage> {
     let Some(session) = host.active_session_id() else { return Vec::new() };
-    let revert = host.session(session).and_then(SessionInfo::revert);
+    let revert = host.session(session).and_then(SessionInfo::revert_hidden);
     let Some(t) = host.transcript(session) else { return Vec::new() };
     let shown = t.visible_len(revert);
     let mut out: Vec<ForkableMessage> = t.messages[..shown]

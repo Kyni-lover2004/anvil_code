@@ -1,7 +1,7 @@
 //! The Files tree's filtered view: the files whose path holds the filter's query, flat, best first.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_ui::palette::Pal;
@@ -27,24 +27,43 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
     active_path: Option<&str>,
     query: &str,
     kinds: Option<Rc<HashMap<String, String>>>,
+    allowed: Option<&HashSet<String>>,
 ) -> El {
-    let Some((filtered, version)) = s
-        .files()
-        .sessions
-        .get(session_id)
-        .map(|ws| ws.filtered_files_cached_versioned(query))
-        .filter(|(list, _)| !list.is_empty())
-    else {
+    let empty = || {
         // `file/browser.tsx:313-315`: "No results found" as a status, inside the list's padding.
-        return col()
+        col()
             .key("files-filter-empty")
             .role("status")
             .w_full()
             .grow(1.0)
             .px(16.0)
             .pt(18.0)
-            .child(text(opencode_i18n::t!("palette.empty")).font(UI_SMALL).color(p.muted));
+            .child(text(opencode_i18n::t!("palette.empty")).font(UI_SMALL).color(p.muted))
     };
+    let Some((found, mut version)) = s
+        .files()
+        .sessions
+        .get(session_id)
+        .map(|ws| ws.filtered_files_cached_versioned(query))
+        .filter(|(list, _)| !list.is_empty())
+    else {
+        return empty();
+    };
+    let filtered: Rc<[String]> = match allowed {
+        Some(allowed) => {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::hash::DefaultHasher::new();
+            version.hash(&mut h);
+            super::sorted_hash(allowed, &mut h);
+            version = h.finish();
+            let kept: Vec<String> = found.iter().filter(|p| allowed.contains(p.as_str())).cloned().collect();
+            kept.into()
+        }
+        None => found,
+    };
+    if filtered.is_empty() {
+        return empty();
+    }
     let count = filtered.len();
     let matched_path: Option<String> = s
         .files()

@@ -22,6 +22,7 @@ interface BoundaryInput {
 export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   session: SessionSchema.Info
   messageID: SessionMessage.ID
+  mode?: SessionSchema.RevertMode
   files?: boolean
   /** Runs after validating `messageID` and before capturing or restoring files. */
   beforeRestore?: Effect.Effect<void>
@@ -33,20 +34,23 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   return yield* Effect.gen(function* () {
     const next = yield* plan(database.db, { sessionID: input.session.id, messageID: input.messageID })
     if (input.beforeRestore !== undefined) yield* input.beforeRestore
+    const mode: SessionSchema.RevertMode = input.mode ?? (input.files === false ? "conversation" : "both")
+    const restoreFiles = mode !== "conversation"
     const snapshot = yield* Snapshot.Service
     const original = input.session.revert?.snapshot ?? (yield* snapshot.capture())
     const restore = new Map<RelativePath, Snapshot.ID>()
     if (original) {
       for (const file of input.session.revert?.files ?? []) restore.set(RelativePath.make(file.file), original)
     }
-    if (input.files !== false) for (const [file, tree] of next) restore.set(file, tree)
+    if (restoreFiles) for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
-    const paths = input.files === false ? [] : Array.from(next.keys())
+    const paths = restoreFiles ? Array.from(next.keys()) : []
     const files = original
       ? yield* snapshot.diff({ from: original, to: (yield* snapshot.capture()) ?? original, paths })
       : []
     const revert = {
       messageID: input.messageID,
+      mode,
       snapshot: original,
       files,
     } satisfies SessionSchema.Info["revert"]
@@ -80,6 +84,7 @@ export const commit = Effect.fn("SessionRevert.commit")(function* (bus: Bus.Inte
   yield* bus.publish(SessionEvent.RevertEvent.Committed, {
     sessionID: session.id,
     to: session.revert.messageID,
+    mode: session.revert.mode ?? "both",
   })
 })
 

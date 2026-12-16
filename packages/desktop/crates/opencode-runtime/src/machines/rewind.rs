@@ -16,6 +16,7 @@
 //! all and its prompt comes back. A withdrawal whose cancel failed waits the same way for the
 //! prompt to leave the inbox undelivered.
 
+use opencode_kit::model::{RevertMark, RevertMode};
 use rune::machine::{Attempt, Effects, Seq};
 
 use crate::draft::SavedDraft;
@@ -23,7 +24,7 @@ use crate::draft::SavedDraft;
 /// What a failed or timed-out operation puts back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rollback<D = SavedDraft> {
-    pub revert: Option<String>,
+    pub revert: Option<RevertMark>,
     /// Runs the rewind stopped, which show again.
     pub stopped: Vec<String>,
     /// What a failure puts back, while the composer still holds `left`.
@@ -48,19 +49,19 @@ pub enum Operation<D = SavedDraft> {
     /// may drop the prompt before the cancel's answer lands.
     Withdraw { message: String, draft: D },
     /// `draft` is the composer's before the press, `restored` the rewound prompt's words.
-    Rewind { message: String, prior: Option<String>, draft: D, restored: D, rollback: Rollback<D> },
+    Rewind { message: String, mode: RevertMode, prior: Option<RevertMark>, draft: D, restored: D, rollback: Rollback<D> },
     Redo { rollback: Rollback<D> },
     /// The Rewound toast's Undo: stage the earlier boundary and put the draft from before the
     /// rewind back.
-    UndoRewind { prior: Option<String>, rollback: Rollback<D> },
+    UndoRewind { prior: Option<RevertMark>, rollback: Rollback<D> },
 }
 
 impl<D> Operation<D> {
     /// The boundary its request echoes on the stream (`None`: a clear); a withdrawal echoes none.
-    fn echo(&self) -> Option<Option<String>> {
+    fn echo(&self) -> Option<Option<RevertMark>> {
         match self {
             Operation::Withdraw { .. } => None,
-            Operation::Rewind { message, .. } => Some(Some(message.clone())),
+            Operation::Rewind { message, mode, .. } => Some(Some(RevertMark { message: message.clone(), mode: *mode })),
             Operation::Redo { .. } => Some(None),
             Operation::UndoRewind { prior, .. } => Some(prior.clone()),
         }
@@ -78,7 +79,7 @@ impl<D> Operation<D> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Doubt<D = SavedDraft> {
     /// A rewind to `boundary`, rolled back: `draft` is what the rollback put in the composer.
-    Rewind { boundary: String, prior: Option<String>, draft: D, restored: D },
+    Rewind { boundary: String, mode: RevertMode, prior: Option<RevertMark>, draft: D, restored: D },
     /// A withdrawal of `message`, whose words `draft` are.
     Withdraw { message: String, draft: D },
 }
@@ -90,7 +91,7 @@ pub enum State<D = SavedDraft> {
     /// `echoed`: the stream already reported the boundary its request asks for.
     Running { attempt: Attempt, operation: Operation<D>, due: f64, echoed: bool },
     /// A rewind landed and its toast can undo it.
-    Restored { attempt: Attempt, boundary: String, prior: Option<String>, draft: D },
+    Restored { attempt: Attempt, boundary: String, mode: RevertMode, prior: Option<RevertMark>, draft: D },
     /// A failed request the server may still act on, until `due`.
     Doubtful { attempt: Attempt, doubt: Doubt<D>, due: f64 },
 }
@@ -99,7 +100,7 @@ pub enum State<D = SavedDraft> {
 pub struct SessionRevert<D = SavedDraft> {
     pub state: State<D>,
     /// The boundaries this window's requests will echo, oldest first.
-    echoes: Vec<Option<String>>,
+    echoes: Vec<Option<RevertMark>>,
     seq: Seq,
 }
 
@@ -117,9 +118,9 @@ pub enum Event<D = SavedDraft> {
     Failed { attempt: Attempt, why: String, now: f64 },
     Due { now: f64 },
     /// The stream: a boundary staged (`Some`) or cleared (`None`).
-    Reported(Option<String>),
+    Reported(Option<RevertMark>),
     /// A fresh read of the session after a reconnect: its boundary as the server holds it.
-    Read(Option<String>),
+    Read(Option<RevertMark>),
     /// The stream: a sent prompt committed the revert.
     Committed,
     /// Prompt `message` left the inbox without being delivered (cancelled).
@@ -140,7 +141,7 @@ pub enum Effect<D = SavedDraft> {
     DismissToast,
     /// A rolled-back rewind landed after all: its boundary shows, and its prompt replaces the
     /// draft the rollback put back, if that's still what the composer holds; its toast shows again.
-    Land { attempt: Attempt, boundary: String, rolled_back: D, restored: D },
+    Land { attempt: Attempt, boundary: String, mode: RevertMode, rolled_back: D, restored: D },
 }
 
 /// `REVERT_TIMEOUT_MS`.
@@ -166,7 +167,7 @@ impl<D> SessionRevert<D> {
     }
 
     /// The boundary to show while this window's requests are out: the last one's.
-    pub fn expected(&self) -> Option<&Option<String>> {
+    pub fn expected(&self) -> Option<&Option<RevertMark>> {
         self.echoes.last()
     }
 
@@ -258,16 +259,16 @@ impl<D: Clone> SessionRevert<D> {
     }
 
     /// The server reports the boundary a rolled-back rewind asked for: it landed after all.
-    fn landed_late(&mut self, boundary: &Option<String>) -> Option<Effects<Effect<D>>> {
-        let State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: b, prior, draft, restored }, .. } = &self.state else {
+    fn landed_late(&mut self, boundary: &Option<RevertMark>) -> Option<Effects<Effect<D>>> {
+        let State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: b, mode, prior, draft, restored }, .. } = &self.state else {
             return None;
         };
-        if boundary.as_deref() != Some(b.as_str()) {
+        if boundary.as_ref().is_none_or(|m| m.message != *b || m.mode != *mode) {
             return None;
         }
-        let (attempt, boundary, rolled_back, restored) = (*attempt, b.clone(), draft.clone(), restored.clone());
-        self.state = State::Restored { attempt, boundary: boundary.clone(), prior: prior.clone(), draft: rolled_back.clone() };
-        Some(Effects::one(Effect::Land { attempt, boundary, rolled_back, restored }))
+        let (attempt, boundary, mode, rolled_back, restored) = (*attempt, b.clone(), *mode, draft.clone(), restored.clone());
+        self.state = State::Restored { attempt, boundary: boundary.clone(), mode, prior: prior.clone(), draft: rolled_back.clone() };
+        Some(Effects::one(Effect::Land { attempt, boundary, mode, rolled_back, restored }))
     }
 
     // Claims the session synchronously, so a second request before the first settles is refused.
@@ -299,8 +300,8 @@ impl<D: Clone> SessionRevert<D> {
                 self.state = State::Idle;
                 Effects::one(Effect::RestoreMessage { message, draft })
             }
-            Operation::Rewind { message, prior, draft, .. } => {
-                self.state = State::Restored { attempt, boundary: message, prior, draft };
+            Operation::Rewind { message, mode, prior, draft, .. } => {
+                self.state = State::Restored { attempt, boundary: message, mode, prior, draft };
                 Effects::none()
             }
             Operation::Redo { .. } | Operation::UndoRewind { .. } => {
@@ -330,8 +331,8 @@ impl<D: Clone> SessionRevert<D> {
         let rollback = operation.rollback().cloned();
         let due = now + DOUBT_SECS;
         self.state = match operation {
-            Operation::Rewind { message, prior, draft, restored, .. } => {
-                State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: message, prior, draft, restored }, due }
+            Operation::Rewind { message, mode, prior, draft, restored, .. } => {
+                State::Doubtful { attempt, doubt: Doubt::Rewind { boundary: message, mode, prior, draft, restored }, due }
             }
             Operation::Withdraw { message, draft } => State::Doubtful { attempt, doubt: Doubt::Withdraw { message, draft }, due },
             Operation::Redo { .. } | Operation::UndoRewind { .. } => State::Idle,

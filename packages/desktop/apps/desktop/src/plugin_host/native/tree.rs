@@ -5,7 +5,7 @@
 //! a folder's opens or shuts, and a secondary click offers the apps that open the path.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_plugin_runtime::js::{HostCtx, JsError, JsResult, Val, arg_str, method};
@@ -26,6 +26,25 @@ use crate::view::UI_SMALL;
 const ROW_H: f32 = chrome::ROW_H;
 const LIST_ROW_H: f32 = 28.0;
 const MONO_COUNT: rune::TextStyle = rune::TextStyle::new(11.0, 450.0).mono().lh(15.0).features("'tnum' 1");
+
+fn allowed_paths(a: &NodeArgs) -> Option<Rc<HashSet<String>>> {
+    let Data::List(items) = a.data("allowed")? else { return None };
+    let mut set = HashSet::new();
+    for item in items {
+        if let Data::String(path) = item {
+            set.insert(path);
+        }
+    }
+    Some(Rc::new(set))
+}
+
+fn allowed_hash(allowed: Option<&HashSet<String>>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let Some(allowed) = allowed else { return 0 };
+    let mut h = std::hash::DefaultHasher::new();
+    super::super::super::files::view::sorted_hash(allowed, &mut h);
+    h.finish()
+}
 
 /// Backing target of a `FileTreeModel` handle.
 #[derive(Clone)]
@@ -211,6 +230,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
         let selected = a.string("selectedPath").map(str::to_owned);
         let highlighted = a.string("highlightedPath").map(str::to_owned);
         let filter = a.string("filter").unwrap_or_default().trim().to_owned();
+        let allowed = allowed_paths(a);
         if handle_field(a, "tree", "kind").as_deref() == Some("custom-diff") {
             let owner = cx::rendering().unwrap_or_default();
             let cid = a
@@ -219,7 +239,10 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
                 .and_then(|n| (n >= 1).then_some(n as u64))
                 .unwrap_or(0);
             cx::read(Dep::CustomDiff(cid));
-            let paths = super::custom_diff::file_paths(app, &owner, cid);
+            let paths: Vec<String> = super::custom_diff::file_paths(app, &owner, cid)
+                .into_iter()
+                .filter(|p| allowed.as_deref().is_none_or(|set| set.contains(p)))
+                .collect();
             let shown = if filter.is_empty() { paths } else { filter_review_files(&paths, &filter) };
             let pick = a.press_later("onSelect");
             let mut list = col().key(format!("custom-tree-{cid}")).w_full();
@@ -250,17 +273,22 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
             return Ok(list);
         }
         if handle_field(a, "tree", "kind").as_deref() == Some("workspace") {
-            return Ok(workspace(app, &pal, a, &sid, kinds, selected, &filter));
+            return Ok(workspace(app, &pal, a, &sid, kinds, selected, &filter, allowed));
         }
         let pick = a.press_later("onSelect");
-        Ok(if filter.is_empty() { change_tree(app, &pal, &sid, kinds, selected, pick) } else { filtered(app, &pal, &sid, &filter, kinds, selected, highlighted, pick) })
+        Ok(if filter.is_empty() {
+            change_tree(app, &pal, &sid, kinds, selected, pick, allowed)
+        } else {
+            filtered(app, &pal, &sid, &filter, kinds, selected, highlighted, pick, allowed)
+        })
     })
     .ok_or_else(|| "ui.fileTree draws only in a render".to_owned())?
 }
 
 /// A workspace's tree, or with `filter` the files the server and the tree find; with `narrow`,
 /// the narrow Files view (its open files over the tree, or the open file).
-fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, filter: &str) -> El {
+#[allow(clippy::too_many_arguments)]
+fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, filter: &str, allowed: Option<Rc<HashSet<String>>>) -> El {
     if a.flag("narrow") {
         cx::read(Dep::Files(sid.to_owned()));
         let project = app.session(sid).map(|s| s.project.clone()).unwrap_or_default();
@@ -308,20 +336,21 @@ fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<Stri
                 expanded_xor,
                 kinds.len(),
                 kinds_xor,
+                allowed_hash(allowed.as_deref()),
             )
         };
         let width_bits = crate::files::view::tree_width_bits("files-tree", sid);
         return rune::memo(
             "files-workspace-tree",
             (p.theme, p.generation, p.dark, opencode_i18n::locale().id(), session_view::scroller::device_scale().to_bits(), sid, selected.as_deref(), tree_hash, width_bits),
-            || crate::files::view::workspace_tree_view::<App>(p, sid, ws, selected.as_deref(), Some(kinds)),
+            || crate::files::view::workspace_tree_view::<App>(p, sid, ws, selected.as_deref(), Some(kinds), allowed.as_deref()),
         );
     }
     if ws.search.asked() != Some(filter) {
         let (id, q) = (sid.to_owned(), filter.to_owned());
         app.later(Box::new(move |s: &mut App, _: &mut Tx| s.request_file_search(&id, &q)));
     }
-    crate::files::view::filtered_files_view(app, p, sid, selected.as_deref(), filter, Some(kinds))
+    crate::files::view::filtered_files_view(app, p, sid, selected.as_deref(), filter, Some(kinds), allowed.as_deref())
 }
 
 /// The change letter of `kind` (`add`, `del`, `mix`) at a row's end.
@@ -342,15 +371,30 @@ fn picked(row: El, pick: &Option<Press>, path: &str) -> El {
     }
 }
 
-fn change_tree(app: &App, p: &Pal, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, pick: Option<Press>) -> El {
+fn change_tree(app: &App, p: &Pal, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, pick: Option<Press>, allowed: Option<Rc<HashSet<String>>>) -> El {
     #[cfg(not(target_arch = "wasm32"))]
     if app.can_open_in() {
         let _ = app.kernel.slots.get(&crate::open_in::OPEN_IN).options();
     }
     let review = app.kernel.slots.get(&crate::review::REVIEW).sessions.get(sid);
-    let count = review.map_or(0, |r| r.tree.visible_len());
-    let version = review.map_or(0, |r| crate::files::view::visible_ids_version(&r.tree, None));
+    let rows: Rc<Vec<usize>> = Rc::new(review.map_or_else(Vec::new, |r| {
+        (0..r.tree.visible_len())
+            .filter(|&i| r.tree.row(i).is_some_and(|(n, tr)| {
+                allowed.as_deref().is_none_or(|set| crate::files::view::row_allowed(tr.id, n.dir, Some(set)))
+            }))
+            .collect()
+    }));
+    let count = rows.len();
+    let mut version = review.map_or(0, |r| crate::files::view::visible_ids_version(&r.tree, Some(rows.as_slice())));
+    if let Some(allowed) = allowed.as_deref() {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        version.hash(&mut h);
+        crate::files::view::sorted_hash(allowed, &mut h);
+        version = h.finish();
+    }
     let (sid_keys, sid_rows) = (sid.to_owned(), sid.to_owned());
+    let (row_indices, row_indices_bar) = (rows.clone(), rows);
     let pal = *p;
     let selected = Rc::new(selected);
     let list = col()
@@ -370,9 +414,9 @@ fn change_tree(app: &App, p: &Pal, sid: &str, kinds: Rc<HashMap<String, String>>
         .virtual_rows(
             count,
             ROW_H,
-            move |s: &App, i| s.kernel.slots.get(&crate::review::REVIEW).sessions.get(&sid_keys).and_then(|r| r.tree.row(i).map(|(_, tr)| Cow::Owned(format!("rt:{}", tr.id)))).unwrap_or(Cow::Borrowed("rt:empty")),
+            move |s: &App, i| s.kernel.slots.get(&crate::review::REVIEW).sessions.get(&sid_keys).and_then(|r| r.tree.row(*row_indices.get(i)?).map(|(_, tr)| Cow::Owned(format!("rt:{}", tr.id)))).unwrap_or(Cow::Borrowed("rt:empty")),
             move |s: &App, i| {
-                let Some((node, tr)) = s.kernel.slots.get(&crate::review::REVIEW).sessions.get(&sid_rows).and_then(|r| r.tree.row(i)) else { return el().h(ROW_H) };
+                let Some((node, tr)) = s.kernel.slots.get(&crate::review::REVIEW).sessions.get(&sid_rows).and_then(|r| r.tree.row(*row_indices_bar.get(i)?)) else { return el().h(ROW_H) };
                 let (id, dir) = (tr.id.to_owned(), node.dir);
                 let glyph = (!dir).then(|| tree_icons::file(node.name.as_str()));
                 let on = selected.as_deref() == Some(tr.id);
@@ -437,8 +481,13 @@ fn change_tree_key(s: &mut App, sid: &str, ev: &rune::KeyEvent, tx: &mut Tx) -> 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn filtered(app: &App, p: &Pal, sid: &str, query: &str, _kinds: Rc<HashMap<String, String>>, selected: Option<String>, highlighted: Option<String>, pick: Option<Press>) -> El {
+#[allow(clippy::too_many_arguments)]
+fn filtered(app: &App, p: &Pal, sid: &str, query: &str, _kinds: Rc<HashMap<String, String>>, selected: Option<String>, highlighted: Option<String>, pick: Option<Press>, allowed: Option<Rc<HashSet<String>>>) -> El {
     let all: Vec<String> = app.kernel.slots.get(&crate::review::REVIEW).sessions.get(sid).map(|r| r.meta.iter().map(|m| m.path.clone()).collect()).unwrap_or_default();
+    let all: Vec<String> = match allowed.as_deref() {
+        Some(set) => all.into_iter().filter(|p| set.contains(p)).collect(),
+        None => all,
+    };
     let found = filter_review_files(&all, query);
     if found.is_empty() {
         return col().key("review-filter-empty").w_full().grow(1.0).px(10.0).pt(8.0).child(text(opencode_i18n::t!("rune.files.noMatches")).font(UI_SMALL).color(p.muted));

@@ -340,7 +340,7 @@ impl App {
         }
         let revert_blank = self
             .session(id)
-            .and_then(SessionInfo::revert)
+            .and_then(SessionInfo::revert_hidden)
             .is_some_and(|b| {
                 Tracked::untracked(&self.transcripts)
                     .get(id)

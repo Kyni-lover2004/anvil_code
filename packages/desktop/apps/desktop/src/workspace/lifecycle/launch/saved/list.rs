@@ -150,7 +150,11 @@ fn session_json(x: &SessionInfo) -> Value {
         v["outcome"] = outcome.into();
     }
     if let Some(message) = x.revert() {
-        v["revert"] = json!({ "messageID": message });
+        let mut revert = json!({ "messageID": message });
+        if x.revert_mode() != opencode_kit::model::RevertMode::Both {
+            revert["mode"] = x.revert_mode().as_str().into();
+        }
+        v["revert"] = revert;
     }
     v
 }

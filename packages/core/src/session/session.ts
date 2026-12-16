@@ -317,13 +317,19 @@ export const make = Effect.fn("Session.make")(function* () {
   )
   const stage = Effect.fn("Session.revert.stage")(function* (
     sessionID: SessionSchema.ID,
-    input: { messageID: SessionMessage.ID; files?: boolean; beforeRestore?: Effect.Effect<void> },
+    input: {
+      messageID: SessionMessage.ID
+      mode?: SessionSchema.RevertMode
+      files?: boolean
+      beforeRestore?: Effect.Effect<void>
+    },
   ) {
     const session = yield* get(sessionID)
     if (yield* execution.isActive(sessionID)) return yield* new BusyError({ sessionID })
     return yield* SessionRevert.stage({
       session,
       messageID: input.messageID,
+      mode: input.mode,
       files: input.files,
       beforeRestore: (input.beforeRestore ?? Effect.void).pipe(
         Effect.andThen(Effect.sync(() => repl.forget(sessionID))),

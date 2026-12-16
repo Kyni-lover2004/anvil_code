@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use opencode_kit::client::{PathAttachment, Ticket, TicketKind, Write};
 use opencode_kit::mention::{self, MentionKind};
-use opencode_kit::model::{self, Attachment, Inbox, Message, PromptComment, SessionInfo, Transcript};
+use opencode_kit::model::{self, Attachment, Inbox, Message, PromptComment, RevertMark, RevertMode, SessionInfo, Transcript};
 use opencode_kit::wire_error::WireError;
 use opencode_runtime::{ContextFile, DehydratedFile};
 use opencode_ui::popup::{Align, Item, Menu, MenuButton as _, PopupHost};
@@ -106,7 +106,7 @@ pub trait RewindHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn rewind(&self) -> &RewindState;
     fn rewind_mut(&mut self) -> &mut RewindState;
     fn session(&self, session: &str) -> Option<&SessionInfo>;
-    fn set_session_revert(&mut self, session: &str, revert: Option<String>);
+    fn set_session_revert(&mut self, session: &str, revert: Option<RevertMark>);
     fn transcript(&self, session: &str) -> Option<&Transcript>;
     fn transcript_mut(&mut self, session: &str) -> Option<&mut Transcript>;
     fn inbox(&self, session: &str) -> Option<&Inbox>;
@@ -139,8 +139,10 @@ pub trait RewindHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
     fn fork_from_message(&mut self, _session: &str, _message_id: &str, _tx: &mut Tx) {}
 }
 
-fn session_revert_owned(host: &dyn RewindHost, session: &str) -> Option<String> {
-    host.session(session).and_then(|i| i.revert().map(str::to_owned))
+fn session_revert_mark(host: &dyn RewindHost, session: &str) -> Option<RevertMark> {
+    let info = host.session(session)?;
+    let message = info.revert()?;
+    Some(RevertMark { message: message.to_owned(), mode: info.revert_mode() })
 }
 
 /// Whether `session` is a root session (subagent sessions hide rewind and fork).
@@ -150,7 +152,7 @@ pub fn can_rewind_session(host: &dyn RewindHost, session: &str) -> bool {
 
 /// Visible user messages before `session`'s staged revert boundary, in chronological order.
 pub fn visible_user_ids(host: &dyn RewindHost, session: &str) -> Vec<String> {
-    let revert = host.session(session).and_then(SessionInfo::revert);
+    let revert = host.session(session).and_then(SessionInfo::revert_hidden);
     let Some(t) = host.transcript(session) else { return Vec::new() };
     t.visible_user_message_ids(revert).into_iter().map(str::to_owned).collect()
 }
@@ -158,7 +160,7 @@ pub fn visible_user_ids(host: &dyn RewindHost, session: &str) -> Vec<String> {
 /// What `/undo` rewinds to (`revert-machine.ts` `undo.requested`): the newest user message
 /// before the session's boundary, an undelivered one in the inbox included (which Undo withdraws).
 fn undo_target(host: &dyn RewindHost, session: &str) -> Option<String> {
-    let boundary = host.session(session).and_then(SessionInfo::revert);
+    let boundary = host.session(session).and_then(SessionInfo::revert_hidden);
     let waiting = host
         .inbox(session)
         .into_iter()
@@ -219,7 +221,13 @@ pub fn draft_from_message_with(
 
 /// Rewinds `session` to user message `message_id` (the message menu's Undo or Revert to here),
 /// or withdraws it when it's still in the inbox.
-pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx: &mut Tx) {
+pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, tx: &mut Tx) {
+    rewind_to_with_mode(host, session, message_id, RevertMode::Both, tx);
+}
+
+/// Rewinds `session` to user message `message_id` in `mode`: `both` (files and conversation),
+/// `code` (files only, conversation stays), or `conversation` (messages only, files stay).
+pub fn rewind_to_with_mode(host: &mut dyn RewindHost, session: &str, message_id: &str, mode: RevertMode, _tx: &mut Tx) {
     close_message_menu(host);
     if !can_rewind_session(host, session) || host.rewind().busy(session) {
         return;
@@ -244,7 +252,7 @@ pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx
         return;
     };
 
-    let prior = session_revert_owned(host, session);
+    let prior = session_revert_mark(host, session);
     let prior_draft = host.capture_draft(session);
     let restored = draft_from_message(host, message_id, &body);
     let stopped = host.stop_running_family(session);
@@ -254,13 +262,13 @@ pub fn rewind_to(host: &mut dyn RewindHost, session: &str, message_id: &str, _tx
     if host.is_simulated() {
         host.clear_playback(session);
     }
-    host.set_session_revert(session, Some(message_id.to_owned()));
+    host.set_session_revert(session, Some(RevertMark { message: message_id.to_owned(), mode }));
     host.exit_shell();
     host.apply_draft(session, restored.clone());
     let toast = host.toast_rewound(UndoRewind { session: session.to_owned(), attempt });
 
     let rollback = Rollback { revert: prior.clone(), stopped, draft: Some(prior_draft.clone()), left: Some(restored.clone()), toast: Some(toast) };
-    let operation = Operation::Rewind { message: message_id.to_owned(), prior, draft: prior_draft, restored, rollback };
+    let operation = Operation::Rewind { message: message_id.to_owned(), mode, prior, draft: prior_draft, restored, rollback };
     let now = host.clock();
     step_revert(host, session, Event::Requested { operation, now });
 }
@@ -288,7 +296,7 @@ pub fn redo_revert(host: &mut dyn RewindHost, _tx: &mut Tx) -> bool {
     if !can_rewind_session(host, &session) || host.rewind().busy(&session) {
         return false;
     }
-    let Some(prior) = session_revert_owned(host, &session) else { return false };
+    let Some(prior) = session_revert_mark(host, &session) else { return false };
     host.set_session_revert(&session, None);
     let rollback = Rollback { revert: Some(prior), ..Rollback::default() };
     let now = host.clock();
@@ -311,7 +319,7 @@ pub fn undo_rewind(host: &mut dyn RewindHost, undo: UndoRewind, _tx: &mut Tx) {
         _ => return,
     };
     let rollback = Rollback {
-        revert: session_revert_owned(host, &undo.session),
+        revert: session_revert_mark(host, &undo.session),
         draft: Some(host.capture_draft(&undo.session)),
         ..Rollback::default()
     };
@@ -334,9 +342,9 @@ fn revert_effect(host: &mut dyn RewindHost, session: &str, effect: Effect) {
         Effect::Run { attempt, operation } => {
             let write = match &operation {
                 Operation::Withdraw { message, .. } => Write::Cancel { session: session.to_owned(), item: message.clone() },
-                Operation::Rewind { message, .. } => Write::RevertStage { session: session.to_owned(), message: message.clone(), settle: true },
+                Operation::Rewind { message, mode, .. } => Write::RevertStage { session: session.to_owned(), message: message.clone(), mode: *mode, settle: true },
                 Operation::Redo { .. } | Operation::UndoRewind { prior: None, .. } => Write::RevertClear(session.to_owned()),
-                Operation::UndoRewind { prior: Some(prior), .. } => Write::RevertStage { session: session.to_owned(), message: prior.clone(), settle: false },
+                Operation::UndoRewind { prior: Some(prior), .. } => Write::RevertStage { session: session.to_owned(), message: prior.message.clone(), mode: prior.mode, settle: false },
             };
             // The fixture and the storybook act as if the server agreed at once.
             if host.is_simulated() {
@@ -380,8 +388,8 @@ fn revert_effect(host: &mut dyn RewindHost, session: &str, effect: Effect) {
         Effect::RestoreDraft { draft } => host.apply_draft(session, draft),
         // The server holds the boundary of a rewind that was rolled back: it shows, and its
         // prompt comes back unless something was typed over the rolled-back draft since.
-        Effect::Land { attempt, boundary, rolled_back, restored } => {
-            host.set_session_revert(session, Some(boundary));
+        Effect::Land { attempt, boundary, mode, rolled_back, restored } => {
+            host.set_session_revert(session, Some(RevertMark { message: boundary, mode }));
             if host.capture_draft(session).same_words(&rolled_back) {
                 host.exit_shell();
                 host.apply_draft(session, restored);
@@ -421,22 +429,24 @@ pub fn revert_timeouts(host: &mut dyn RewindHost, tx: &mut Tx) -> bool {
     !due.is_empty()
 }
 
-pub fn set_session_revert(host: &mut dyn RewindHost, session: &str, revert: Option<String>) {
+pub fn set_session_revert(host: &mut dyn RewindHost, session: &str, revert: Option<RevertMark>) {
     host.set_session_revert(session, revert);
 }
 
 /// Commits a staged revert locally right before sending a new prompt (`composer/submit.ts`),
 /// so the reverted tail is dropped and the new prompt isn't hidden behind the old boundary.
 pub fn commit_staged_revert(host: &mut dyn RewindHost, session: &str) -> bool {
-    let Some(boundary) = session_revert_owned(host, session) else { return false };
+    let Some(mark) = session_revert_mark(host, session) else { return false };
     host.set_session_revert(session, None);
     step_revert(host, session, Event::Committed);
-    if let Some(inbox) = host.inbox_mut(session) {
-        inbox.retain_items(|i| i.id < boundary);
-    }
-    if let Some(t) = host.transcript_mut(session) {
-        let keep = t.visible_len(Some(&boundary));
-        t.messages.truncate(keep);
+    if mark.mode.hides_conversation() {
+        if let Some(inbox) = host.inbox_mut(session) {
+            inbox.retain_items(|i| i.id < mark.message);
+        }
+        if let Some(t) = host.transcript_mut(session) {
+            let keep = t.visible_len(Some(&mark.message));
+            t.messages.truncate(keep);
+        }
     }
     host.dismiss_rewound_toast(session);
     true
@@ -469,11 +479,14 @@ pub fn close_message_menu(host: &mut dyn RewindHost) {
     host.rewind_mut().menu = None;
 }
 
-/// What a `session.revert.*` event says of the session's boundary: `Some(Some(id))` staged at
-/// `id`, `Some(None)` cleared or committed.
-pub fn reported(ty: &str, data: &Value) -> Option<Option<String>> {
+/// What a `session.revert.*` event says of the staged revert mark, including its mode.
+pub fn reported_mark(ty: &str, data: &Value) -> Option<Option<RevertMark>> {
     match ty {
-        "session.revert.staged" => Some(data["revert"]["messageID"].as_str().map(str::to_owned)),
+        "session.revert.staged" => {
+            let message = data["revert"]["messageID"].as_str()?;
+            let mode = RevertMode::parse(data["revert"]["mode"].as_str());
+            Some(Some(RevertMark { message: message.to_owned(), mode }))
+        }
         "session.revert.cleared" | "session.revert.committed" => Some(None),
         _ => None,
     }
@@ -482,8 +495,8 @@ pub fn reported(ty: &str, data: &Value) -> Option<Option<String>> {
 /// A `session.revert.*` event in this window: its machine takes the echo of its own request, or
 /// a change from elsewhere. While its later requests are still out, the boundary it shows is
 /// the last one's, which a stale echo mustn't overwrite: that boundary is returned.
-pub fn landed(host: &mut dyn RewindHost, ty: &str, data: &Value, sid: &str) -> Option<Option<String>> {
-    let reported = reported(ty, data)?;
+pub fn landed(host: &mut dyn RewindHost, ty: &str, data: &Value, sid: &str) -> Option<Option<RevertMark>> {
+    let reported = reported_mark(ty, data)?;
     if !host.rewind().sessions.contains_key(sid) {
         return None;
     }
@@ -496,12 +509,12 @@ pub fn landed(host: &mut dyn RewindHost, ty: &str, data: &Value, sid: &str) -> O
 /// now holds landed after all.
 pub fn read_sessions(host: &mut dyn RewindHost) {
     let h: &dyn RewindHost = host;
-    let doubtful: Vec<(String, Option<String>)> = h
+    let doubtful: Vec<(String, Option<RevertMark>)> = h
         .rewind()
         .sessions
         .iter()
         .filter(|(_, r)| r.doubtful())
-        .map(|(id, _)| (id.clone(), session_revert_owned(h, id)))
+        .map(|(id, _)| (id.clone(), session_revert_mark(h, id)))
         .collect();
     for (sid, revert) in doubtful {
         step_revert(host, &sid, Event::Read(revert));
@@ -596,7 +609,9 @@ pub fn message_items(host: &dyn RewindHost, session: &str, mid: &str, mut menu: 
     } else {
         Item::new("revert", opencode_i18n::t!("ui.message.revertMessage")).icon(&ic::RESET).enabled(!busy)
     };
-    Some(menu.separator().item(revert))
+    let code = Item::new("revert-code", opencode_i18n::t!("rune.rewind.code")).icon(&ic::RESET).enabled(!busy);
+    let conversation = Item::new("revert-conversation", opencode_i18n::t!("rune.rewind.conversation")).icon(&ic::RESET).enabled(!busy);
+    Some(menu.separator().item(revert).item(code).item(conversation))
 }
 
 /// Runs message item `id` ([`message_items`]) on message `mid`.
@@ -609,11 +624,16 @@ pub fn run_message_item(host: &mut dyn RewindHost, sid: &str, mid: &str, id: &st
             }
         }
         "fork" => host.fork_from_message(sid, mid, tx),
-        "revert" => {
+        "revert" | "revert-code" | "revert-conversation" => {
             // The menu closes in its frame, but the rows it reverts leave on their own exits, as
             // a revert from anywhere else does.
             tx.animated();
-            rewind_to(host, sid, mid, tx);
+            let mode = match id {
+                "revert-code" => RevertMode::Code,
+                "revert-conversation" => RevertMode::Conversation,
+                _ => RevertMode::Both,
+            };
+            rewind_to_with_mode(host, sid, mid, mode, tx);
         }
         "delete" => host.withdraw_pending(sid, mid, tx),
         _ => {}
@@ -645,7 +665,7 @@ fn pending_body(host: &dyn RewindHost, session: &str, mid: &str) -> Option<Strin
 }
 
 fn message_body(host: &dyn RewindHost, session: &str, mid: &str) -> Option<String> {
-    let revert = host.session(session).and_then(SessionInfo::revert);
+    let revert = host.session(session).and_then(SessionInfo::revert_hidden);
     let t = host.transcript(session)?;
     let shown = t.visible_len(revert);
     t.messages[..shown].iter().find_map(|m| match m {

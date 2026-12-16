@@ -144,7 +144,8 @@ export const make = (deps: Deps) => {
     )
     if (!delivered) return
     const parent = yield* deps.store.get(parentID)
-    if (parent && !parent.revert && !(yield* hasInactiveWorkerAncestor(parentID))) yield* deps.wake(parentID)
+    const hidesConversation = parent?.revert !== undefined && parent.revert.mode !== "code"
+    if (parent && !hidesConversation && !(yield* hasInactiveWorkerAncestor(parentID))) yield* deps.wake(parentID)
   })
 
   const prepare = Effect.fnUntraced(function* (

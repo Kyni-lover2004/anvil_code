@@ -4,9 +4,16 @@ import { optional } from "./schema.js"
 import { SessionMessage } from "./session-message.js"
 import { Snapshot } from "./snapshot.js"
 
+export const RevertMode = Schema.Literals(["both", "code", "conversation"]).annotate({
+  identifier: "Session.RevertMode",
+})
+export type RevertMode = typeof RevertMode.Type
+
 export interface Revert extends Schema.Schema.Type<typeof Revert> {}
 export const Revert = Schema.Struct({
   messageID: SessionMessage.ID,
+  /** What the revert rewinds: files and conversation (default), files only, or conversation only. */
+  mode: RevertMode.pipe(optional),
   /** Legacy V1 compatibility state. */
   partID: Schema.String.pipe(optional),
   snapshot: Snapshot.ID.pipe(optional),

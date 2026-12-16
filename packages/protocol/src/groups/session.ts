@@ -8,7 +8,7 @@ import { TokenUsage } from "@opencode/schema/token-usage"
 import { Money } from "@opencode/schema/money"
 import { InstructionEntry } from "@opencode/schema/instruction-entry"
 import { Project } from "@opencode/schema/project"
-import { DateTimeUtcFromMillis, NonNegativeInt, optional, PositiveInt } from "@opencode/schema/schema"
+import { DateTimeUtcFromMillis, NonNegativeInt, optional, PositiveInt, RelativePath } from "@opencode/schema/schema"
 import { Event } from "@opencode/schema/event"
 import { SessionLegacy } from "@opencode/schema/session-legacy"
 import { Context, Schema, SchemaGetter, Struct } from "effect"
@@ -544,7 +544,15 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
     .add(
       HttpApiEndpoint.post("session.revert.stage", "/api/session/:sessionID/revert/stage", {
         params: { sessionID: Session.ID },
-        payload: Schema.Struct({ messageID: SessionMessage.ID, files: Schema.Boolean.pipe(Schema.optional) }),
+        payload: Schema.Struct({
+          messageID: SessionMessage.ID,
+          mode: Session.RevertMode.pipe(Schema.optional).annotate({
+            description: "What to rewind: both (default), code (files only), or conversation (messages only).",
+          }),
+          files: Schema.Boolean.pipe(Schema.optional).annotate({
+            description: "Legacy alias: false selects conversation-only when mode is omitted.",
+          }),
+        }),
         success: Schema.Struct({ data: Session.Revert }),
         error: [MessageNotFoundError, SessionNotFoundError, SessionBusyError, UnknownError],
       })
@@ -572,6 +580,34 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
         success: HttpApiSchema.NoContent,
         error: [SessionNotFoundError, SessionBusyError],
       }).annotateMerge(OpenApi.annotations({ identifier: "session.revert.commit", summary: "Commit staged revert" })),
+    )
+    .add(
+      HttpApiEndpoint.post("session.revert.file", "/api/session/:sessionID/revert/file", {
+        params: { sessionID: Session.ID },
+        payload: Schema.Struct({
+          path: RelativePath,
+          action: Schema.Literals(["keep", "undo"]),
+          messageID: SessionMessage.ID.pipe(Schema.optional),
+        }),
+        success: HttpApiSchema.NoContent,
+        error: [
+          InvalidRequestError,
+          MessageNotFoundError,
+          SessionNotFoundError,
+          SessionBusyError,
+          UnknownError,
+          LocationNotFoundError,
+        ],
+      })
+        .middleware(sessionLocationMiddleware)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.revert.file",
+            summary: "Apply per-file review action",
+            description:
+              "Act on one changed file of a turn: undo restores the path to its turn-start snapshot, keep accepts the current file as-is.",
+          }),
+        ),
     )
     .add(
       HttpApiEndpoint.get("session.contextUsage", "/api/experimental/session/:sessionID/context/usage", {

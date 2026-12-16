@@ -73,6 +73,8 @@ export type RelativePath = string
 
 export type SessionMetadata = { [x: string]: JsonValue }
 
+export type SessionRevertMode = "both" | "code" | "conversation"
+
 export type SnapshotID = string
 
 export type FileDiffInfo = {
@@ -615,6 +617,7 @@ export type FileSystemEntry = { path: RelativePath; type: "file" | "directory" }
 
 export type SessionRevert = {
   messageID: SessionMessageID
+  mode?: SessionRevertMode
   partID?: string
   snapshot?: SnapshotID
   files?: Array<FileDiffInfo>
@@ -2057,7 +2060,7 @@ export type SessionRevertCommitted = {
   type: "session.revert.committed"
   durable: { aggregateID: string; seq: EventSeq; version: 1 }
   location?: LocationRef
-  data: { sessionID: SessionID; to: SessionMessageID }
+  data: { sessionID: SessionID; to: SessionMessageID; mode?: SessionRevertMode }
 }
 
 export type SessionUsageRecorded = {
@@ -4183,6 +4186,7 @@ export type SessionCompactOutput = { data: SessionInboxCompaction }["data"]
 export type SessionRevertStageInput = {
   readonly sessionID: string
   readonly messageID: string
+  readonly mode?: ("both" | "code" | "conversation") | undefined
   readonly files?: boolean | undefined
 }
 
@@ -4195,6 +4199,15 @@ export type SessionRevertClearOutput = void
 export type SessionRevertCommitInput = { readonly sessionID: string }
 
 export type SessionRevertCommitOutput = void
+
+export type SessionRevertFileInput = {
+  readonly sessionID: string
+  readonly path: string
+  readonly action: "keep" | "undo"
+  readonly messageID?: string | undefined
+}
+
+export type SessionRevertFileOutput = void
 
 export type SessionContextInput = { readonly sessionID: string }
 
@@ -4540,6 +4553,7 @@ export type ExperimentalSessionImportInput = {
     }>
     readonly revert?: {
       readonly messageID: string
+      readonly mode?: "both" | "code" | "conversation"
       readonly partID?: string
       readonly snapshot?: string
       readonly files?: ReadonlyArray<{

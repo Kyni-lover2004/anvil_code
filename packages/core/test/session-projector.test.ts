@@ -284,6 +284,30 @@ describe("SessionProjector", () => {
     }),
   )
 
+  it.effect("commits a code-only revert without deleting messages or rewinding history", () =>
+    Effect.gen(function* () {
+      const db = yield* seedSession()
+      const bus = yield* Bus.Service
+      const boundary = SessionMessage.ID.make("msg_boundary")
+      const later = SessionMessage.ID.make("msg_later")
+      yield* db
+        .insert(SessionMessageTable)
+        .values([assistantRow(boundary, 0), assistantRow(later, 1)])
+        .run()
+
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, {
+        sessionID,
+        revert: { messageID: boundary, mode: "code", files: [] },
+      })
+      yield* bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: boundary, mode: "code" })
+
+      expect((yield* db.select({ revert: SessionTable.revert }).from(SessionTable).get())?.revert).toBeNull()
+      expect(
+        (yield* db.select({ id: SessionMessageTable.id }).from(SessionMessageTable).all()).map((row) => row.id),
+      ).toEqual([boundary, later])
+    }),
+  )
+
   it.effect("drops the summary a committed revert removed every terminal message for", () =>
     Effect.gen(function* () {
       const db = yield* seedSession({ time_busy: 15 })

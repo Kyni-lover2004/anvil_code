@@ -41,7 +41,7 @@ impl FindHost for App {
     }
 
     fn session_revert(&self, session: &str) -> Option<&str> {
-        self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert)
+        self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert_hidden)
     }
 
     fn is_session_stopped(&self, session: &str) -> bool {

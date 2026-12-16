@@ -482,16 +482,30 @@ impl App {
     /// Applies `session.revert.*` to session info, cold chunks, and pending inbox; returns
     /// `(changed, reread_inbox)` (`opencode#68219`).
     fn apply_revert(&mut self, ty: &str, data: &Value, sid: &str) -> (bool, bool) {
-        let Some(next) = crate::rewind::reported(ty, data) else { return (false, false) };
+        let Some(next) = crate::rewind::reported_mark(ty, data) else { return (false, false) };
         let (mut changed, mut reread_inbox) = (false, false);
-        let boundary = next.clone();
-        if let Some(idx) = self.session_index(sid) && rune::Tracked::untracked(&self.sessions)[idx].revert() != next.as_deref() {
-            self.write_session_meta_at(idx, |info| info.set_revert(next));
+        let boundary = next.as_ref().map(|mark| mark.message.clone());
+        let current = self.session_index(sid).map(|idx| {
+            let info = &rune::Tracked::untracked(&self.sessions)[idx];
+            (info.revert().map(str::to_owned), info.revert_mode())
+        });
+        let next_match = match (&next, &current) {
+            (None, Some((None, _))) => true,
+            (Some(mark), Some((Some(message), mode))) => message == &mark.message && *mode == mark.mode,
+            _ => false,
+        };
+        if !next_match && let Some(idx) = self.session_index(sid) {
+            self.write_session_meta_at(idx, |info| info.set_revert_mark(next.clone()));
             changed = true;
         }
-        if let Some(b) = boundary.as_deref() { self.unpack_cold_for_revert(sid, b); }
+        if let Some(b) = boundary.as_deref()
+            && next.as_ref().is_some_and(|mark| mark.mode.hides_conversation())
+        {
+            self.unpack_cold_for_revert(sid, b);
+        }
         if ty == "session.revert.committed" {
-            if let Some(to) = data["to"].as_str() {
+            let code_only = opencode_kit::model::RevertMode::parse(data["mode"].as_str()) == opencode_kit::model::RevertMode::Code;
+            if !code_only && let Some(to) = data["to"].as_str() {
                 self.note_unloaded_revert(sid, to);
                 if let Some(inbox) = self.inboxes.get_mut(sid) && !inbox.items.is_empty() {
                     changed |= inbox.retain_items(|i| i.id.as_str() < to);

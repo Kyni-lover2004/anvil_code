@@ -419,7 +419,9 @@ pub enum Write {
     OpenProject { directory: String, start_session: bool },
     /// Stages a revert to `message` (`POST /api/session/:id/revert/stage`), settling active work
     /// first (`interrupt` + `wait`) when `settle` is true, as Desktop's `revert.stage` does.
-    RevertStage { session: String, message: String, settle: bool },
+    RevertStage { session: String, message: String, mode: model::RevertMode, settle: bool },
+    /// Keeps or undoes one file of the session's newest turn (`POST …/revert/file`).
+    RevertFile { session: String, path: String, action: crate::session_ops::RevertFileAction, message: Option<String> },
     /// Clears a staged revert (`DELETE /api/session/:id/revert`), as Desktop's `revert.redo` and
     /// toast `Undo` do.
     RevertClear(String),
@@ -489,7 +491,8 @@ impl Write {
             | Self::Rename { session, .. } | Self::View { session, .. }
             | Self::Metadata { session, .. } | Self::Background { session, .. }
             | Self::Compact { session, .. }
-            | Self::RevertStage { session, .. } | Self::SendFromRevert { session, .. }
+            | Self::RevertStage { session, .. } | Self::RevertFile { session, .. }
+            | Self::SendFromRevert { session, .. }
             | Self::TakeBack { session, .. }
             | Self::Fork { session, .. } | Self::StartInNewWorktree { session, .. }
             | Self::Interrupt(session) | Self::Delete(session) | Self::Archive(session)

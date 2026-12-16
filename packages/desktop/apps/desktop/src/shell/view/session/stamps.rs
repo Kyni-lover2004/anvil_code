@@ -121,7 +121,7 @@ pub(crate) fn session_chrome_stamp(s: &App, id: &str) -> u64 {
                 subagent_needs_t = model.is_none_or(|m| m.id.is_empty());
                 (s.subtree_running(&i.id), i.outcome_str(), i.busy, i.idle, i.created, i.updated, subagent_needs_t.then(|| s.own_transcript_version(&i.id)))
             });
-            (&*i.title, i.parent.as_deref(), i.project.as_str(), proj_id, i.revert(), i.archived(), i.agent.as_str(), model.map(|m| (m.provider.as_str(), m.id.as_str(), m.variant.as_str())), subagent_dock).hash(&mut h);
+            (&*i.title, i.parent.as_deref(), i.project.as_str(), proj_id, (i.revert(), i.revert_mode()), i.archived(), i.agent.as_str(), model.map(|m| (m.provider.as_str(), m.id.as_str(), m.variant.as_str())), subagent_dock).hash(&mut h);
             super::super::header::hash_ancestors(s, i, &mut h);
         }
         (h.finish(), subagent_needs_t)
@@ -200,7 +200,7 @@ pub(super) fn subagent_children_stamp(s: &App, shown: &str, lineage: (u64, u64))
         kids.len().hash(&mut h);
         for &i in kids {
             if let Some(info) = sessions.get(i) {
-                (info.id.as_str(), &*info.title, info.agent.as_str(), info.revert(), info.outcome_str(), info.busy, info.idle, info.created, info.updated, child_activity(s, &info.id)).hash(&mut h);
+                (info.id.as_str(), &*info.title, info.agent.as_str(), (info.revert(), info.revert_mode()), info.outcome_str(), info.busy, info.idle, info.created, info.updated, child_activity(s, &info.id)).hash(&mut h);
             }
         }
         h.finish()
@@ -274,7 +274,7 @@ pub(super) fn transcript_refs_stamp(s: &App, shown: &str) -> u64 {
     fn hash_ref(s: &App, sid: &str, h: &mut std::hash::DefaultHasher) {
         (sid, crate::session_state::is_missing(s, sid), child_activity(s, sid)).hash(h);
         if let Some(i) = s.session_untracked(sid) {
-            (true, &*i.title, i.agent.as_str(), i.revert(), i.archived(), i.outcome_str(), (i.busy, i.idle, i.created, i.updated, i.directory.as_str(), i.project.as_str())).hash(h);
+            (true, &*i.title, i.agent.as_str(), (i.revert(), i.revert_mode()), i.archived(), i.outcome_str(), (i.busy, i.idle, i.created, i.updated, i.directory.as_str(), i.project.as_str())).hash(h);
         } else { false.hash(h); }
     }
     let t_cell_id = rune::Tracked::id(&s.transcripts);

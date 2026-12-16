@@ -1,6 +1,6 @@
 export * as Job from "./job.js"
 
-import { and, asc, eq, exists, isNull, or } from "drizzle-orm"
+import { and, asc, eq, exists, isNull, or, sql } from "drizzle-orm"
 import {
   Array,
   Cause,
@@ -430,7 +430,10 @@ export const make = Effect.gen(function* () {
       state.jobs,
       (
         jobs,
-      ): readonly [{ readonly info: Info; readonly recovery?: Recovery; readonly changed: boolean } | undefined, Map<string, Active>] => {
+      ): readonly [
+        { readonly info: Info; readonly recovery?: Recovery; readonly changed: boolean } | undefined,
+        Map<string, Active>,
+      ] => {
         const job = jobs.get(id)
         if (!job || job.info.status !== "running") return [undefined, jobs]
         if (progressEqual(job.info.progress, clean)) return [{ info: snapshot(job), changed: false }, jobs]
@@ -752,7 +755,12 @@ export const make = Effect.gen(function* () {
     const parent = db
       .select({ id: SessionTable.id })
       .from(SessionTable)
-      .where(and(eq(SessionTable.id, wakeParent), isNull(SessionTable.revert)))
+      .where(
+        and(
+          eq(SessionTable.id, wakeParent),
+          or(isNull(SessionTable.revert), sql`json_extract(${SessionTable.revert}, '$.mode') = 'code'`),
+        ),
+      )
     return db
       .transaction((tx) =>
         tx

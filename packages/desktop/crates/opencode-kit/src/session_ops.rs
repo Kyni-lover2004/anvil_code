@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::client::{Prompt, Server, encode_component, export_filename};
-use crate::model::{self, Delivery, ModelRef, Pending, SessionInfo};
+use crate::model::{self, Delivery, ModelRef, Pending, RevertMode, SessionInfo};
 use crate::wire_error::{WireError, WireKind};
 
 /// `REVERT_TIMEOUT_MS = 30_000` (`packages/app/src/session/revert.ts`).
@@ -33,6 +33,21 @@ struct ExportPayload<'a> {
 #[derive(Serialize)]
 struct FormReplyBody<'a> {
     answer: &'a Value,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevertFileAction {
+    Keep,
+    Undo,
+}
+
+impl RevertFileAction {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Undo => "undo",
+        }
+    }
 }
 
 impl Server {
@@ -100,14 +115,43 @@ impl Server {
 
     /// Stages a revert at `message` (`POST /api/session/:id/revert/stage`).
     pub fn revert_stage(&self, session: &str, message: &str) -> Result<Value, WireError> {
-        self.write_within("POST", &format!("/api/session/{session}/revert/stage"), Some(serde_json::json!({ "messageID": message })), REVERT_TIMEOUT)
+        self.revert_stage_with_mode(session, message, RevertMode::Both)
+    }
+
+    /// Stages a revert of `mode` at `message`: `both` (default), `code`, or `conversation`.
+    pub fn revert_stage_with_mode(&self, session: &str, message: &str, mode: RevertMode) -> Result<Value, WireError> {
+        let mut body = serde_json::json!({ "messageID": message });
+        if mode != RevertMode::Both {
+            body["mode"] = mode.as_str().into();
+        }
+        self.write_within("POST", &format!("/api/session/{session}/revert/stage"), Some(body), REVERT_TIMEOUT)
     }
 
     /// Desktop's rewind sequence: `interrupt`, `wait`, then `revert/stage` at `message`.
     pub fn revert_to(&self, session: &str, message: &str) -> Result<Value, WireError> {
+        self.revert_to_with_mode(session, message, RevertMode::Both)
+    }
+
+    /// Desktop's rewind sequence with an explicit scope (`code`, `conversation`, or `both`).
+    pub fn revert_to_with_mode(&self, session: &str, message: &str, mode: RevertMode) -> Result<Value, WireError> {
         self.interrupt(session)?;
         self.wait(session)?;
-        self.revert_stage(session, message)
+        self.revert_stage_with_mode(session, message, mode)
+    }
+
+    /// Keeps or undoes one file of a turn's changes (`POST /api/session/:id/revert/file`).
+    pub fn revert_file(
+        &self,
+        session: &str,
+        path: &str,
+        action: RevertFileAction,
+        message_id: Option<&str>,
+    ) -> Result<(), WireError> {
+        let mut body = serde_json::json!({ "path": path, "action": action.as_str() });
+        if let Some(message_id) = message_id {
+            body["messageID"] = message_id.into();
+        }
+        self.write_within("POST", &format!("/api/session/{session}/revert/file"), Some(body), REVERT_TIMEOUT).map(|_| ())
     }
 
     /// Clears a staged revert (`DELETE /api/session/:id/revert`), restoring reverted messages.

@@ -6,6 +6,7 @@
 
 const ui = require("@opencode/ui");
 const kinds = require("./kinds");
+const actions = require("./actions");
 
 const panel = {};
 
@@ -428,7 +429,7 @@ function noGit(env) {
 }
 
 // The sidebar: its header (source, totals, Open in without changes), the filter and the tree.
-function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
+function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact, allowed) {
     const totals = doc.Totals();
     const status = doc.Status();
     const query = env.filter.Text();
@@ -480,7 +481,7 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
     const listVer = query === "" ? treeVer : doc.Version();
     const list = view.Memo(
         "review-tree-slot",
-        `${sid}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}`,
+        `${sid}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}:${env.changed.Version()}:` + allowed.join("\n"),
         () => {
             // `session-review-v2-sidebar-viewport` (`padding: 4px 8px 12px`) + `px-2 py-2 text-12-regular text-text-weak`
             // (`panel.tsx:448-462`; `.text-12-regular` resolves via `utilities.css:21-28` + `theme.css:8,16` to `--font-size-small: 13px`, `--line-height-large: 150%` = `19.5px`).
@@ -518,10 +519,14 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
                 }
                 return sidebarMessage("review-tree-empty", env.I18n.T("sidebar.noChanges"), true);
             }
+            if (allowed.length === 0) {
+                return sidebarMessage("review-tree-all-kept", env.I18n.T("rune.review.allKept"), true);
+            }
             const treeProps = {
                 tree: doc.Tree(),
                 filter: query,
                 kinds: marks,
+                allowed,
                 pt: 4,
                 grow: 1,
                 onSelect: (event) => {
@@ -557,7 +562,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, comp
     }
     return view.Memo(
         "review-toolbar-slot",
-        `${sid}:${active || ""}:${order.length}:${index}:${treeVer}:${String(opened)}:${side}:${String(compact)}:${expandMode}:${diffStyle}:${shutMeta}:${look}`,
+        `${sid}:${active || ""}:${order.length}:${index}:${treeVer}:${String(opened)}:${side}:${String(compact)}:${expandMode}:${diffStyle}:${shutMeta}:${look}:${env.changed.Version()}`,
         () => {
             const start = [];
             if (!opened) {
@@ -619,6 +624,20 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, comp
                 )
             );
             const segments = [];
+            const after = () => {
+                if (active == null || !actions.isKept(env, sid, active)) {
+                    return;
+                }
+                const rest = actions.allowed(env, sid, panel.cachedTree(env, sid).order);
+                if (rest.length > 0) {
+                    const at = Math.max(0, order.indexOf(active));
+                    panel.focus(env, sid, rest[Math.min(at, rest.length - 1)]);
+                }
+            };
+            const fileActions = actions.controls(env, sid, doc, active, after);
+            if (fileActions != null) {
+                segments.push(fileActions);
+            }
             if (active) {
                 segments.push(ui.openInButton({ key: "review-open-in", path: active }));
             }
@@ -703,7 +722,8 @@ panel.wide = function (env, view, props) {
     const doc = panel.doc(env, sid);
     const status = doc.Status();
     const cur = panel.cachedTree(env, sid);
-    const order = cur.order;
+    const allowed = actions.allowed(env, sid, cur.order);
+    const order = allowed;
     const active = doc.Active();
     const bar = env.Layout.PanelSidebar();
     const compact = props.width > 0 && props.width < 420;
@@ -734,7 +754,7 @@ panel.wide = function (env, view, props) {
     }
     const maxW = Math.min(480, Math.max(200, props.width * 0.6));
     return ui.panelSidebar({ id: "review", maxWidth: maxW }, [
-        bar.opened ? sidebar(env, view, sid, doc, cur.marks, active, cur.treeVersion, bar.side, compact) : ui.col({}, []),
+        bar.opened ? sidebar(env, view, sid, doc, cur.marks, active, cur.treeVersion, bar.side, compact, allowed) : ui.col({}, []),
         ui.col({ w: "full", h: "full", fill: "bg-base" }, main),
     ]);
 };
@@ -743,6 +763,12 @@ panel.wide = function (env, view, props) {
 panel.mobile = function (env, view, props) {
     const sid = props.sessionId;
     const doc = panel.doc(env, sid);
+    const active = doc.Active();
+    const header = [panel.title(env, view, sid, "narrow-review-scope")];
+    const fileActions = actions.controls(env, sid, doc, active, null);
+    if (fileActions != null) {
+        header.push(fileActions);
+    }
     return ui.diffView(
         {
             diff: doc,
@@ -751,7 +777,7 @@ panel.mobile = function (env, view, props) {
             list: true,
             grow: 1,
         },
-        [panel.title(env, view, sid, "narrow-review-scope")]
+        header
     );
 };
 

@@ -257,7 +257,7 @@ impl session_view::TimelineHost for App {
         state::subagents_awaited(self, session)
     }
     fn session_revert(&self, session: &str) -> Option<&str> {
-        self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert)
+        self.session_untracked(session).and_then(opencode_kit::model::SessionInfo::revert_hidden)
     }
     fn for_each_tracked_session(&self, f: impl FnMut(&str)) {
         state::for_each_tracked_session(self, f);

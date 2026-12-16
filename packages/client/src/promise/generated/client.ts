@@ -53,6 +53,8 @@ import type {
   SessionRevertClearOutput,
   SessionRevertCommitInput,
   SessionRevertCommitOutput,
+  SessionRevertFileInput,
+  SessionRevertFileOutput,
   SessionContextInput,
   SessionContextOutput,
   SessionDiffInput,
@@ -916,7 +918,7 @@ export function make(options: ClientOptions) {
             {
               method: "POST",
               path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/stage`,
-              body: { messageID: input["messageID"], files: input["files"] },
+              body: { messageID: input["messageID"], mode: input["mode"], files: input["files"] },
               successStatus: 200,
               declaredStatuses: [400, 401, 404, 409, 500],
               empty: false,
@@ -941,6 +943,18 @@ export function make(options: ClientOptions) {
               path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/commit`,
               successStatus: 204,
               declaredStatuses: [400, 401, 404, 409],
+              empty: true,
+            },
+            requestOptions,
+          ),
+        file: (input: SessionRevertFileInput, requestOptions?: RequestOptions) =>
+          request<SessionRevertFileOutput>(
+            {
+              method: "POST",
+              path: `/api/session/${encodeURIComponent(input.sessionID)}/revert/file`,
+              body: { path: input["path"], action: input["action"], messageID: input["messageID"] },
+              successStatus: 204,
+              declaredStatuses: [400, 401, 404, 409, 500],
               empty: true,
             },
             requestOptions,
