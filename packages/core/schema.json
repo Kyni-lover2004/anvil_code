@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "008b0560-ecc1-4806-990a-8f1a4c221bc3",
-  "prevIds": ["3fcebf04-5dcd-46fb-806e-30a1ea45c6a4"],
+  "id": "d42da686-bd81-4384-a006-cf88d7c12c94",
+  "prevIds": ["008b0560-ecc1-4806-990a-8f1a4c221bc3"],
   "ddl": [
     {
       "name": "account_state",
@@ -647,6 +647,36 @@
       "default": null,
       "generated": null,
       "name": "timeout",
+      "entityType": "columns",
+      "table": "automation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "budget",
+      "entityType": "columns",
+      "table": "automation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "policy",
+      "entityType": "columns",
+      "table": "automation"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "budget_usage",
       "entityType": "columns",
       "table": "automation"
     },

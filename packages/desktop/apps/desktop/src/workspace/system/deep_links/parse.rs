@@ -115,6 +115,29 @@ pub(super) fn jump(url: &str, own: &str) -> Option<Jump> {
     }
 }
 
+/// A connector return link `<own>://connector/<id>?...` for OAuth/auth flows.
+pub(super) fn connector_link(url: &str, own: &str) -> Option<(String, Option<String>)> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    if !scheme.eq_ignore_ascii_case(own) {
+        return None;
+    }
+    let rest = rest.split_once('#').map_or(rest, |(before, _)| before);
+    let (path, query) = match rest.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (rest, None),
+    };
+    let (host, id) = path.split_once('/')?;
+    if !host.eq_ignore_ascii_case("connector") {
+        return None;
+    }
+    let id = id.trim_end_matches('/');
+    if id.is_empty() || id.len() > 128 || id.chars().any(char::is_control) {
+        return None;
+    }
+    let attempt = query.and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix("attempt=")).map(unpercent));
+    Some((id.to_owned(), attempt))
+}
+
 /// The window a `<own>://console/authorized?window=<id>` link names.
 pub(super) fn console_return(url: &str, own: &str) -> Option<String> {
     let (scheme, rest) = url.trim().split_once("://")?;

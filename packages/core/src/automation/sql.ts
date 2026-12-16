@@ -32,6 +32,17 @@ export const AutomationTable = sqliteTable(
     last_output: text(),
     /** The run time limit as given, a duration string. Null means no limit. */
     timeout: text(),
+    /** Spend and run limit, JSON. Null means unlimited. */
+    budget: text({ mode: "json" }).$type<Automation.Budget>(),
+    /** Failure stop and model escalation policy, JSON. Null means none. */
+    policy: text({ mode: "json" }).$type<Automation.Policy>(),
+    /** Counters for the current budget window. Null when no budget is configured. */
+    budget_usage: text({ mode: "json" }).$type<{
+      windowStart: number
+      usd: number
+      tokens: number
+      runs: number
+    }>(),
     /** The loop leaves a due row alone until then, e.g. while its location has automations turned off. */
     retry_at: integer(),
     /** Code action state persisted across runs. */

@@ -207,6 +207,10 @@ pub struct Settings {
     pub file_links: FileLinks,
     /// Experimental › New navigation (`settings.v3` -> `navigation`, `opencode#67793`).
     pub new_navigation: new_navigation::NavigationSettings,
+    /// Whether native Computer Use tools (`computer_*`) may run at all (`computerUseEnabled`, default true).
+    pub computer_use_enabled: bool,
+    /// Apps Computer Use may read, click, type in or open (`computerUseAllowedApps`); empty allows every app.
+    pub computer_use_allowed_apps: Vec<String>,
 }
 
 impl Default for Settings {
@@ -283,6 +287,8 @@ impl Default for Settings {
             scroll_to_bottom_on_submit: true,
             file_links: FileLinks::default(),
             new_navigation: new_navigation::NavigationSettings::default(),
+            computer_use_enabled: true,
+            computer_use_allowed_apps: Vec::new(),
         }
     }
 }
@@ -370,6 +376,8 @@ impl Settings {
         m.insert("scrollToBottomOnSubmit".into(), json!(self.scroll_to_bottom_on_submit));
         m.insert("fileLinks".into(), json!(self.file_links.name()));
         m.insert("newNavigation".into(), self.new_navigation.to_json());
+        m.insert("computerUseEnabled".into(), json!(self.computer_use_enabled));
+        m.insert("computerUseAllowedApps".into(), json!(self.computer_use_allowed_apps));
         Value::Object(m)
     }
 
@@ -473,6 +481,8 @@ impl Settings {
             new_navigation: new_navigation::NavigationSettings::from_json(
                 if v["newNavigation"].is_object() { &v["newNavigation"] } else { &v["navigation"] },
             ),
+            computer_use_enabled: v["computerUseEnabled"].as_bool().unwrap_or(true),
+            computer_use_allowed_apps: strings(&v["computerUseAllowedApps"]),
         }
     }
 

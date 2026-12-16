@@ -6,15 +6,17 @@ use base64::Engine as _;
 use opencode_kit::client_mcp::McpResult;
 use serde_json::{Value, json};
 
+use super::Policy;
+
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 const AX_MSG: &str = "macOS Accessibility permission is required for Computer Use input. Open System Settings -> Privacy & Security -> Accessibility and enable Anvil Code.";
 const SC_MSG: &str = "macOS Screen Recording permission is required (or screencapture failed). Open System Settings -> Privacy & Security -> Screen & System Audio Recording and enable Anvil Code.";
 
-pub(super) fn execute(name: &str, args: &Value) -> McpResult {
+pub(super) fn execute(name: &str, args: &Value, policy: &Policy) -> McpResult {
     match name {
-        "computer_screenshot" => screenshot(args),
-        "computer_windows" => windows(args),
+        "computer_screenshot" => screenshot(args, policy),
+        "computer_windows" => windows(args, policy),
         "computer_click" => click(args),
         "computer_type" => type_text(args),
         "computer_key" => press_key(args),
@@ -22,6 +24,40 @@ pub(super) fn execute(name: &str, args: &Value) -> McpResult {
         "computer_open_app" => open_app(args),
         _ => McpResult::error(format!("Unknown Computer Use tool: {name}")),
     }
+}
+
+pub(super) fn frontmost_app() -> Option<String> {
+    let value = run_jxa(
+        r#"ObjC.import("AppKit");
+        function run() {
+          var f = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+          return JSON.stringify({ app: f ? ObjC.unwrap(f.localizedName) : null });
+        }"#,
+        &json!({}),
+    )
+    .ok()?;
+    value.get("app").and_then(Value::as_str).map(str::to_owned)
+}
+
+pub(super) fn window_owner(window_id: u64) -> Option<String> {
+    let value = run_jxa(
+        r#"ObjC.import("CoreGraphics");
+        function run(argv) {
+          var a = JSON.parse(argv[0]);
+          var list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0));
+          for (var i = 0; i < list.count; i++) {
+            var w = list.objectAtIndex(i);
+            if (Number(ObjC.unwrap(w.objectForKey("kCGWindowNumber"))) === Number(a.id)) {
+              var o = w.objectForKey("kCGWindowOwnerName");
+              return JSON.stringify({ app: o ? ObjC.unwrap(o) : null });
+            }
+          }
+          return JSON.stringify({ app: null });
+        }"#,
+        &json!({ "id": window_id }),
+    )
+    .ok()?;
+    value.get("app").and_then(Value::as_str).map(str::to_owned)
 }
 
 fn run_jxa(script: &str, arg: &Value) -> Result<Value, String> {
@@ -41,7 +77,7 @@ fn run_jxa(script: &str, arg: &Value) -> Result<Value, String> {
     serde_json::from_str(&stdout).map_err(|e| format!("Invalid JXA output ({e}): {stdout}"))
 }
 
-fn screenshot(args: &Value) -> McpResult {
+fn screenshot(args: &Value, policy: &Policy) -> McpResult {
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id();
     let raw_png: PathBuf = std::env::temp_dir().join(format!("anvil_cu_{pid}_{seq}.png"));
@@ -114,12 +150,18 @@ fn screenshot(args: &Value) -> McpResult {
     let img_w = parse_sips_dim(&bytes.1, "pixelWidth");
     let img_h = parse_sips_dim(&bytes.1, "pixelHeight");
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes.0);
+    let frontmost = meta_jxa.get("frontmostApp").and_then(Value::as_str);
+    let frontmost_allowed = if policy.is_active() {
+        frontmost.is_some_and(|app| policy.allows(app))
+    } else {
+        frontmost.is_some()
+    };
     let meta = json!({
         "logicalWidth": meta_jxa.get("logicalWidth").cloned().unwrap_or(Value::Null),
         "logicalHeight": meta_jxa.get("logicalHeight").cloned().unwrap_or(Value::Null),
         "imageWidth": img_w,
         "imageHeight": img_h,
-        "frontmostApp": meta_jxa.get("frontmostApp").cloned().unwrap_or(Value::Null),
+        "frontmostApp": if frontmost_allowed { meta_jxa.get("frontmostApp").cloned().unwrap_or(Value::Null) } else { Value::Null },
         "coordinateNote": "Pass computer_click (x, y) in logical screen coordinates (0..logicalWidth, 0..logicalHeight)."
     });
     McpResult::with_image(meta.to_string(), b64, "image/jpeg")
@@ -130,7 +172,7 @@ fn parse_sips_dim(out: &str, key: &str) -> Option<u64> {
         .find_map(|l| l.trim().strip_prefix(&format!("{key}:"))?.trim().parse::<u64>().ok())
 }
 
-fn windows(args: &Value) -> McpResult {
+fn windows(args: &Value, policy: &Policy) -> McpResult {
     let script = r#"ObjC.import("CoreGraphics"); ObjC.import("ApplicationServices"); ObjC.import("AppKit");
     function run(argv) {
       var a = JSON.parse(argv[0]);
@@ -163,7 +205,21 @@ fn windows(args: &Value) -> McpResult {
       });
     }"#;
     match run_jxa(script, args) {
-        Ok(v) => McpResult::json(v),
+        Ok(mut v) => {
+            if policy.is_active() {
+                let front_allowed = v
+                    .get("frontmostApp")
+                    .and_then(Value::as_str)
+                    .is_some_and(|app| policy.allows(app));
+                if !front_allowed {
+                    v["frontmostApp"] = Value::Null;
+                }
+                if let Some(wins) = v.get_mut("windows").and_then(Value::as_array_mut) {
+                    wins.retain(|w| w.get("app").and_then(Value::as_str).is_some_and(|app| policy.allows(app)));
+                }
+            }
+            McpResult::json(v)
+        }
         Err(e) => McpResult::error(e),
     }
 }

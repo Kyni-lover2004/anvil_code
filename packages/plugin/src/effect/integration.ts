@@ -120,5 +120,7 @@ export interface IntegrationDomain extends Omit<IntegrationApi<unknown>, "wellkn
       readonly connection: ConnectionInfo
       readonly status: Connection.Status | undefined
     }) => Effect.Effect<void>
+    readonly activate: (credentialID: Credential.ID) => Effect.Effect<void>
+    readonly remove: (credentialID: Credential.ID) => Effect.Effect<void>
   }
 }

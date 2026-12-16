@@ -130,6 +130,8 @@ import { HomeMemoryPlugin } from "./home-memory.js"
 import { MemoryPlugin } from "./memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
+import { TeamPlugin } from "./team.js"
+import { PrPlugin } from "./pr.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
@@ -142,6 +144,12 @@ import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
 import { MarketplaceService } from "../marketplace/service.js"
 import { MarketplaceTool } from "../tool/plugin/marketplace.js"
+import { ConnectorTool } from "../tool/plugin/connector.js"
+import { WikiPlugin } from "./wiki.js"
+import { WorkflowPlugin } from "./workflow.js"
+import { Wiki } from "../wiki.js"
+import { Librarian } from "../librarian.js"
+import { CodeSearch } from "../code-search.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
@@ -159,6 +167,9 @@ const nodes = [
   BrowserTunnelGateway.node,
   BlobStore.node,
   CodeIndex.node,
+  CodeSearch.node,
+  Wiki.node,
+  Librarian.node,
   CodeModeAgents.node,
   CodeModeRepl.node,
   Provider.node,
@@ -246,6 +257,10 @@ const pre = [
   PlanPlugin.Plugin,
   CommandPlugin.Plugin,
   GoalPlugin.Plugin,
+  TeamPlugin.Plugin,
+  PrPlugin.Plugin,
+  WikiPlugin.Plugin,
+  WorkflowPlugin.Plugin,
   SkillPlugin.Plugin,
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,
@@ -269,6 +284,7 @@ const pre = [
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
   MarketplaceTool.Plugin,
+  ConnectorTool.Plugin,
   QuestionTool.Plugin,
   ReadTool.Plugin,
   DiagnosticsTool.Plugin,

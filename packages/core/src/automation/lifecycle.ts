@@ -51,6 +51,13 @@ const Watch = Schema.TaggedStruct("Watch", {
 const Schedule = Schema.Union([Timer, Watch])
 export type Schedule = typeof Schedule.Type
 
+export type BudgetUsage = {
+  readonly windowStart: number
+  readonly usd: number
+  readonly tokens: number
+  readonly runs: number
+}
+
 export type History = {
   /** Runs recorded. Also each run's identity: `msg_<id>_<n>`, `ses_<id>_<n>`. */
   readonly runCount: number
@@ -75,6 +82,9 @@ export type Record = {
   readonly tz: string
   readonly action: Automation.Action
   readonly timeout?: string
+  readonly budget?: Automation.Budget
+  readonly policy?: Automation.Policy
+  readonly usage?: BudgetUsage
   readonly expiresAt?: number
   readonly state: Schema.Json | null
   readonly history: History
@@ -127,6 +137,8 @@ export type Definition = {
   readonly tz: string
   readonly action: Automation.Action
   readonly timeout?: string
+  readonly budget?: Automation.Budget
+  readonly policy?: Automation.Policy
   readonly expiresAt?: number
   readonly plan: Plan
 }
@@ -188,6 +200,16 @@ const decodeColumns = Schema.decodeUnknownResult(
     event_position: Schema.NullOr(Schema.Struct({ agent: Agent.ID, cursor: Schema.optionalKey(Cursor) })),
     status: Automation.Status,
     last_outcome: Schema.NullOr(Automation.Outcome),
+    budget: Schema.NullOr(Automation.Budget),
+    policy: Schema.NullOr(Automation.Policy),
+    budget_usage: Schema.NullOr(
+      Schema.Struct({
+        windowStart: Schema.Number,
+        usd: Schema.Number,
+        tokens: Schema.Number,
+        runs: Schema.Number,
+      }),
+    ),
   }),
 )
 
@@ -206,6 +228,9 @@ export const decode = (row: Row): Result.Result<Record, string> => {
     tz: row.tz,
     action: columns.success.action,
     ...(row.timeout !== null && { timeout: row.timeout }),
+    ...(columns.success.budget !== null && { budget: columns.success.budget }),
+    ...(columns.success.policy !== null && { policy: columns.success.policy }),
+    ...(columns.success.budget_usage !== null && { usage: columns.success.budget_usage }),
     ...(row.expires_at !== null && { expiresAt: row.expires_at }),
     state: columns.success.state,
     history: {
@@ -266,6 +291,9 @@ export const encode = (record: Record) => {
     event_position: schedule._tag === "Watch" ? { agent: schedule.agent, cursor: schedule.lifecycle.cursor } : null,
     expires_at: record.expiresAt ?? null,
     timeout: record.timeout ?? null,
+    budget: record.budget ?? null,
+    policy: record.policy ?? null,
+    budget_usage: record.usage ?? null,
     state: record.state,
     run_count: record.history.runCount,
     failures: record.history.failures,
@@ -276,6 +304,51 @@ export const encode = (record: Record) => {
     time_created: record.created,
     time_updated: record.updated,
   } satisfies typeof AutomationTable.$inferInsert
+}
+
+const PERIOD_MS: { readonly [K in Exclude<Automation.Period, "total">]: number } = {
+  day: 86_400_000,
+  week: 7 * 86_400_000,
+  month: 30 * 86_400_000,
+}
+
+export const periodMillis = (period: Automation.Period | undefined) =>
+  period === undefined || period === "total" ? undefined : PERIOD_MS[period]
+
+/** Resets usage when the budget window rolled over, and initializes counters for a new budget. */
+export const refreshBudget = (record: Record, now: number): Record => {
+  if (record.budget === undefined) return record.usage === undefined ? record : { ...record, usage: undefined }
+  const period = periodMillis(record.budget.period)
+  if (record.usage === undefined)
+    return { ...record, usage: { windowStart: now, usd: 0, tokens: 0, runs: 0 } }
+  if (period !== undefined && now >= record.usage.windowStart + period)
+    return { ...record, usage: { windowStart: now, usd: 0, tokens: 0, runs: 0 } }
+  return record
+}
+
+/** Whether the automation reached a configured budget limit at `now`. */
+export const budgetReached = (
+  record: Record,
+  now: number,
+): { readonly reason: string } | undefined => {
+  const budget = record.budget
+  if (budget === undefined) return undefined
+  const usage = refreshBudget(record, now).usage!
+  if (budget.runs !== undefined && usage.runs >= budget.runs)
+    return { reason: `Budget reached: ${usage.runs}/${budget.runs} runs in this period` }
+  if (budget.usd !== undefined && usage.usd >= budget.usd)
+    return { reason: `Budget reached: $${usage.usd.toFixed(4)}/$${budget.usd.toFixed(2)} in this period` }
+  if (budget.tokens !== undefined && usage.tokens >= budget.tokens)
+    return { reason: `Budget reached: ${usage.tokens}/${budget.tokens} tokens in this period` }
+  return undefined
+}
+
+export const maxFailuresReached = (
+  record: Record,
+): { readonly reason: string } | undefined => {
+  const limit = record.policy?.maxFailures
+  if (limit === undefined || record.history.failures < limit) return undefined
+  return { reason: `Paused after ${record.history.failures} consecutive failures (limit ${limit})` }
 }
 
 export const status = (schedule: Schedule): Automation.Status =>
@@ -300,6 +373,9 @@ export const create = (
   directory: input.directory,
   ...definition(input),
   state: input.state,
+  ...(input.budget !== undefined && {
+    usage: { windowStart: now, usd: 0, tokens: 0, runs: 0 },
+  }),
   history: { runCount: 0, failures: 0 },
   created: now,
   updated: now,
@@ -312,6 +388,8 @@ const definition = (input: Definition) => ({
   tz: input.tz,
   action: input.action,
   ...(input.timeout !== undefined && { timeout: input.timeout }),
+  ...(input.budget !== undefined && { budget: input.budget }),
+  ...(input.policy !== undefined && { policy: input.policy }),
   ...(input.expiresAt !== undefined && { expiresAt: input.expiresAt }),
 })
 
@@ -369,10 +447,16 @@ export const settle = (current: Record, run: Run, outcome: Outcome): Record | un
   const status = current.schedule.lifecycle._tag
   if (current.history.runCount !== run.runCount || status === "Done") return undefined
   if (status === "Paused" && outcome.ran === undefined) return undefined
-  const history = noted(current.history, outcome.note, outcome.failures)
+  const refreshed = refreshBudget(current, outcome.ran ?? outcome.ended)
+  const history = noted(refreshed.history, outcome.note, outcome.failures)
+  const usage =
+    outcome.ran !== undefined && refreshed.usage !== undefined
+      ? { ...refreshed.usage, runs: refreshed.usage.runs + 1 }
+      : refreshed.usage
   return {
-    ...current,
+    ...refreshed,
     state: outcome.state !== undefined && isDeepStrictEqual(current.state, run.state) ? outcome.state : current.state,
+    ...(usage !== undefined && { usage }),
     history: outcome.ran === undefined ? history : { ...history, runCount: run.runCount + 1, lastRunAt: outcome.ran },
     updated: outcome.updated ?? current.updated,
     schedule: isDeepStrictEqual(current.schedule.trigger, run.trigger)
@@ -520,10 +604,17 @@ export const defer = (
 }
 
 /** Records what came of a run without touching its schedule, unless another run was recorded since it started. */
-export const note = (current: Record, runCount: number, note: Note, now: number): Record | undefined =>
-  current.history.runCount === runCount
-    ? { ...current, history: noted(current.history, note), updated: now }
-    : undefined
+export const note = (
+  current: Record,
+  runCount: number,
+  note: Note,
+  now: number,
+  failures?: "reset" | "count",
+): Record | undefined => {
+  if (current.history.runCount !== runCount) return undefined
+  const refreshed = refreshBudget(current, now)
+  return { ...refreshed, history: noted(refreshed.history, note, failures), updated: now }
+}
 
 /**
  * Applies an edit. Replacing the trigger starts the new one's schedule, and a finished automation runs again. Otherwise the schedule is kept, and a new or removed expiry restarts a finished watch, from
@@ -531,11 +622,19 @@ export const note = (current: Record, runCount: number, note: Note, now: number)
  */
 export const edit = (current: Record, change: Change, now: number): Record => {
   const replaced = !isDeepStrictEqual(current.schedule.trigger, change.plan.trigger)
+  const budgetChanged = !isDeepStrictEqual(current.budget, change.budget)
+  const usage =
+    change.budget === undefined
+      ? undefined
+      : budgetChanged || current.usage === undefined
+        ? { windowStart: now, usd: 0, tokens: 0, runs: 0 }
+        : refreshBudget(current, now).usage
   return {
     id: current.id,
     projectID: current.projectID,
     directory: current.directory,
     ...definition(change),
+    ...(usage !== undefined && { usage }),
     state: change.state === undefined ? current.state : change.state,
     history: { ...current.history, failures: 0 },
     created: current.created,

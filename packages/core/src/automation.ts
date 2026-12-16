@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto"
 import os from "node:os"
 import path from "node:path"
 import { isDeepStrictEqual } from "node:util"
-import { and, asc, eq, gt, isNotNull, isNull, lte, min, or } from "drizzle-orm"
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, min, or } from "drizzle-orm"
 import {
   absurd,
   Cause,
@@ -45,6 +45,8 @@ import {
   Trigger,
   Update,
   UpdateInput,
+  Budget,
+  Policy,
 } from "@opencode/schema/automation"
 import type { ProjectID } from "@opencode/schema/project-id"
 import { AbsolutePath } from "@opencode/schema/schema"
@@ -70,11 +72,26 @@ import { Session } from "./session.js"
 import { SessionExecution } from "./session/execution.js"
 import { SessionMessage } from "./session/message.js"
 import { SessionSchema } from "./session/schema.js"
-import { SessionInboxTable } from "./session/sql.js"
+import { SessionInboxTable, SessionMessageTable, SessionTable } from "./session/sql.js"
 import { SubagentDepth } from "./session/subagent-depth.js"
 import { ShellResult } from "./shell/result.js"
 
-export { Action, ActionInput, CreateInput, ID, Info, Outcome, Request, Status, Target, Trigger, Update, UpdateInput }
+export {
+  Action,
+  ActionInput,
+  Budget,
+  CreateInput,
+  ID,
+  Info,
+  Outcome,
+  Policy,
+  Request,
+  Status,
+  Target,
+  Trigger,
+  Update,
+  UpdateInput,
+}
 
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()("Automation.NotFoundError", {
   automationID: ID,
@@ -212,9 +229,11 @@ const limited = <A, E, R, A2, E2, R2>(
 }
 
 /** What create and update validate: create's input, where an update may also pass false to remove an expiry or timeout. */
-type PrepareInput = Omit<CreateInput, "expires" | "timeout"> & {
+type PrepareInput = Omit<CreateInput, "expires" | "timeout" | "budget" | "policy"> & {
   readonly expires?: string | false
   readonly timeout?: string | false
+  readonly budget?: Budget | false
+  readonly policy?: Policy | false
 }
 
 const optionalTime = (value: number | undefined) => (value === undefined ? undefined : DateTime.makeUnsafe(value))
@@ -239,6 +258,16 @@ const toInfo = (record: Record, running: boolean): Info => ({
   lastOutcome: record.history.lastOutcome,
   lastOutput: record.history.lastOutput,
   timeout: record.timeout,
+  ...(record.budget !== undefined && { budget: record.budget }),
+  ...(record.policy !== undefined && { policy: record.policy }),
+  ...(record.usage !== undefined && {
+    usage: {
+      usd: record.usage.usd,
+      tokens: record.usage.tokens,
+      runs: record.usage.runs,
+      windowStart: DateTime.makeUnsafe(record.usage.windowStart),
+    },
+  }),
   ...(running && { running }),
   state: record.state ?? undefined,
   time: { created: DateTime.makeUnsafe(record.created), updated: DateTime.makeUnsafe(record.updated) },
@@ -501,7 +530,10 @@ const layer = Layer.effect(
         return yield* new InvalidError({ reason: "The session that created this automation no longer exists" })
       if (owner.projectID !== record.projectID)
         return yield* new InvalidError({ reason: "The session that created this automation moved to another project" })
-      const target = yield* subagent(owner, to.subagent, undefined, to.model)
+      const escalated = record.policy?.escalation
+        ?.filter((entry) => record.history.failures >= entry.after)
+        .at(-1)?.model
+      const target = yield* subagent(owner, to.subagent, undefined, escalated ?? to.model)
       // The id is derived from the run too, so a retry adopts the child it already started instead of leaking one.
       // Like the subagent tool's children it inherits the parent's location and permissions, but it reports to no one.
       const child = yield* sessions
@@ -541,12 +573,142 @@ const layer = Layer.effect(
       const ended = yield* Clock.currentTimeMillis
       // Preserve the diagnostic even when logs alone would fill the budget.
       const reason = outcome.output === undefined ? outcome.error : `${outcome.error}\n${outcome.output}`
-      return yield* settle(record, run, {
+      const settled = yield* settle(record, run, {
         ended,
         updated: ended,
         failures: "count",
         note: { lastOutcome: "failed", lastOutput: AutomationCode.boundedOutput(reason) },
       })
+      if (settled) {
+        const stop = AutomationLifecycle.maxFailuresReached(settled)
+        if (stop) yield* pauseWith(settled.id, settled.history.runCount, ended, stop.reason)
+      }
+      return settled
+    })
+
+    /** Measured model spend for a budget window, from run child sessions and attributed messages. */
+    const measureUsage = Effect.fnUntraced(function* (record: Record, windowStart: number) {
+      const totalWindow = AutomationLifecycle.periodMillis(record.budget?.period) === undefined
+      const numbers = Array.from({ length: record.history.runCount }, (_, index) => index + 1)
+      let usd = 0
+      let tokens = 0
+      if (numbers.length === 0) return { usd, tokens }
+
+      const childIDs = numbers.map((number) => SessionSchema.ID.make(`ses_${record.id}_${number}`))
+      const children = yield* db
+        .select({
+          cost: SessionTable.cost,
+          input: SessionTable.tokens_input,
+          output: SessionTable.tokens_output,
+          reasoning: SessionTable.tokens_reasoning,
+          cacheRead: SessionTable.tokens_cache_read,
+          cacheWrite: SessionTable.tokens_cache_write,
+        })
+        .from(SessionTable)
+        .where(
+          and(
+            inArray(SessionTable.id, childIDs),
+            totalWindow ? undefined : gte(SessionTable.time_created, windowStart),
+          ),
+        )
+        .all()
+        .pipe(Effect.orDie)
+      for (const row of children) {
+        usd += row.cost
+        tokens += row.input + row.output + row.reasoning + row.cacheRead + row.cacheWrite
+      }
+
+      const messageIDs = numbers.flatMap((number) => [
+        SessionMessage.ID.make(`msg_${record.id}_${number}`),
+        SessionMessage.ID.make(`msg_${record.id}_${number}_send`),
+      ])
+      const starts = yield* db
+        .select({ id: SessionMessageTable.id, sessionID: SessionMessageTable.session_id, seq: SessionMessageTable.seq })
+        .from(SessionMessageTable)
+        .where(inArray(SessionMessageTable.id, messageIDs))
+        .all()
+        .pipe(Effect.orDie)
+      const startIDs = new Set(starts.map((row) => row.id))
+      const bySession = new Map<SessionSchema.ID, number>()
+      for (const row of starts) {
+        const current = bySession.get(row.sessionID)
+        if (current === undefined || row.seq < current) bySession.set(row.sessionID, row.seq)
+      }
+      for (const [sessionID, minSeq] of bySession) {
+        const rows = yield* db
+          .select({
+            id: SessionMessageTable.id,
+            type: SessionMessageTable.type,
+            data: SessionMessageTable.data,
+            created: SessionMessageTable.time_created,
+          })
+          .from(SessionMessageTable)
+          .where(and(eq(SessionMessageTable.session_id, sessionID), gte(SessionMessageTable.seq, minSeq)))
+          .orderBy(asc(SessionMessageTable.seq))
+          .all()
+          .pipe(Effect.orDie)
+        let active = false
+        for (const row of rows) {
+          if (row.type === "user") {
+            active = startIDs.has(row.id)
+            continue
+          }
+          if (!active || (row.type !== "assistant" && row.type !== "compaction")) continue
+          if (!totalWindow && row.created < windowStart) continue
+          const data = row.data as unknown
+          if (typeof data !== "object" || data === null) continue
+          const cost = (data as { cost?: unknown }).cost
+          if (typeof cost === "number" && Number.isFinite(cost)) usd += cost
+          const used = (data as { tokens?: unknown }).tokens
+          if (typeof used === "object" && used !== null) {
+            const t = used as { [key: string]: unknown }
+            const cache = typeof t.cache === "object" && t.cache !== null ? (t.cache as { [key: string]: unknown }) : {}
+            for (const value of [t.input, t.output, t.reasoning, cache.read, cache.write]) {
+              if (typeof value === "number" && Number.isFinite(value)) tokens += value
+            }
+          }
+        }
+      }
+      return { usd, tokens }
+    })
+
+    /** Pauses before a run when its budget or failure policy says stop. */
+    const budgetGuard = Effect.fnUntraced(function* (record: Record, run: Run, now: number) {
+      if (record.budget === undefined && record.policy?.maxFailures === undefined) return false
+      let current = yield* transition(record.id, (value) => Effect.succeed(AutomationLifecycle.refreshBudget(value, now)))
+      if (!current) return false
+      if (current.budget !== undefined && current.usage !== undefined) {
+        const measured = yield* measureUsage(current, current.usage.windowStart)
+        current =
+          (yield* apply(record.id, (value) =>
+            value.usage === undefined
+              ? undefined
+              : { ...value, usage: { ...value.usage, usd: measured.usd, tokens: measured.tokens } },
+          )) ?? current
+      }
+      const reached =
+        AutomationLifecycle.budgetReached(current, now) ?? AutomationLifecycle.maxFailuresReached(current)
+      if (!reached) return false
+      yield* pauseWith(current.id, run.runCount, now, reached.reason)
+      return true
+    })
+
+    /** Records a failed run and applies the maxFailures policy. */
+    const failRun = Effect.fnUntraced(function* (
+      record: Record,
+      run: Run,
+      now: number,
+      message: string,
+    ) {
+      const settled = yield* settle(record, run, {
+        ended: now,
+        updated: now,
+        failures: "count",
+        note: { lastOutcome: "failed", lastOutput: AutomationCode.boundedOutput(message) },
+      })
+      if (!settled) return
+      const stop = AutomationLifecycle.maxFailuresReached(settled)
+      if (stop) yield* pauseWith(settled.id, settled.history.runCount, now, stop.reason)
     })
 
     const runShell = Effect.fnUntraced(function* (
@@ -602,20 +764,26 @@ const layer = Layer.effect(
             ? ended.failure.message
             : ""
         const at = yield* Clock.currentTimeMillis
+        const failed = captured?.exit !== 0 || Result.isFailure(ended)
         // A late completion must not replace a newer run's result or the reason the automation paused.
-        yield* apply(record.id, (current) =>
+        const updated = yield* apply(record.id, (current) =>
           current.schedule.lifecycle._tag === "Paused"
             ? undefined
             : AutomationLifecycle.note(
                 current,
                 number,
                 {
-                  lastOutcome: captured?.exit === 0 ? "fired" : "failed",
+                  lastOutcome: failed ? "failed" : "fired",
                   lastOutput: AutomationCode.boundedOutput(output),
                 },
                 at,
+                failed ? "count" : "reset",
               ),
         )
+        if (failed && updated) {
+          const stop = AutomationLifecycle.maxFailuresReached(updated)
+          if (stop) yield* pauseWith(updated.id, updated.history.runCount, at, stop.reason)
+        }
       }).pipe(
         Effect.asVoid,
         (effect) => running(record.id, effect),
@@ -630,6 +798,7 @@ const layer = Layer.effect(
 
     const runAction = Effect.fnUntraced(
       function* (record: Record, run: Run, now: number, event?: AutomationEvent.Message) {
+        if (yield* budgetGuard(record, run, now)) return
         const action = record.action
         if (action.type === "shell") return yield* runShell(record, run, action, now)
         const number = run.runCount + 1
@@ -646,6 +815,7 @@ const layer = Layer.effect(
           const ended = yield* Clock.currentTimeMillis
           yield* settle(record, run, {
             ...result,
+            failures: result.failures ?? "reset",
             note: { ...result.note, lastOutcome: late ? "late" : "fired" },
             ended,
             updated: action.type === "code" ? ended : now,
@@ -1082,12 +1252,7 @@ const layer = Layer.effect(
               yield* runAction(current, run, at, update).pipe(
                 Effect.catchIf(
                   (error) => !(error instanceof FileSystem.DirectoryNotFoundError),
-                  (error) =>
-                    settle(current, run, {
-                      ended: at,
-                      updated: at,
-                      note: { lastOutcome: "failed", lastOutput: AutomationCode.boundedOutput(error.message) },
-                    }),
+                  (error) => failRun(current, run, at, error.message),
                 ),
                 Effect.onInterrupt(() => interrupted(current, run)),
               )
@@ -1438,17 +1603,39 @@ const layer = Layer.effect(
             reason: `Invalid timeout: ${timeout}. Use a positive duration like "10 minutes", or omit for no limit.`,
           })
       }
+      const budget: Budget | undefined =
+        input.budget === undefined ? previous?.budget : input.budget === false ? undefined : input.budget
+      const policy: Policy | undefined =
+        input.policy === undefined ? previous?.policy : input.policy === false ? undefined : input.policy
       const projectID =
         previous?.projectID ?? owner?.projectID ?? (yield* projects.resolve(AbsolutePath.make(directory))).id
       const action = yield* resolveAction(input, owner, plan.trigger, directory, projectID, invocation).pipe(
         Effect.catchTag("FileSystem.DirectoryNotFoundError", missingDirectory),
       )
+      if (policy?.escalation !== undefined) {
+        if (action.type !== "prompt" || action.to.subagent === undefined)
+          return yield* new InvalidError({
+            reason: "policy.escalation requires a prompt action targeting a subagent",
+          })
+        if (owner) {
+          yield* Effect.gen(function* () {
+            const models = yield* Model.Service
+            for (const entry of policy.escalation!) {
+              yield* Model.resolveRef(models, entry.model).pipe(
+                Effect.mapError((error) => new InvalidError({ reason: error.reason })),
+              )
+            }
+          }).pipe(instances.provide(owner), Effect.catchTag("FileSystem.DirectoryNotFoundError", missingDirectory))
+        }
+      }
       const definition: AutomationLifecycle.Definition = {
         ...(owner !== undefined && { sessionID: owner.id }),
         name: input.name,
         tz: DateTime.zoneToString(zone),
         action,
         ...(timeout !== undefined && { timeout }),
+        ...(budget !== undefined && { budget }),
+        ...(policy !== undefined && { policy }),
         ...(expiresAt !== undefined && { expiresAt }),
         plan,
       }
@@ -1495,6 +1682,8 @@ const layer = Layer.effect(
             action,
             expires: input.expires,
             timeout: input.timeout,
+            budget: input.budget,
+            policy: input.policy,
           },
           invocation,
           record,
@@ -1583,19 +1772,7 @@ const layer = Layer.effect(
             const error = Cause.squash(cause)
             if (error instanceof FileSystem.DirectoryNotFoundError)
               return pauseWith(id, run.runCount, now, `Directory no longer exists: ${error.directory}`)
-            return apply(id, (current) =>
-              current.schedule.lifecycle._tag === "Active"
-                ? AutomationLifecycle.note(
-                    current,
-                    run.runCount,
-                    {
-                      lastOutcome: "failed",
-                      lastOutput: AutomationCode.boundedOutput(error instanceof Error ? error.message : String(error)),
-                    },
-                    now,
-                  )
-                : undefined,
-            )
+            return failRun(record, run, now, error instanceof Error ? error.message : String(error))
           }),
         )
         return info(yield* find(id))

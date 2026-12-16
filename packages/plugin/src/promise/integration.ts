@@ -112,5 +112,7 @@ export interface IntegrationDomain extends Omit<IntegrationApi, "wellknown"> {
       readonly connection: ConnectionInfo
       readonly status: Connection.Status | undefined
     }) => Promise<void>
+    readonly activate: (credentialID: Credential.ID) => Promise<void>
+    readonly remove: (credentialID: Credential.ID) => Promise<void>
   }
 }

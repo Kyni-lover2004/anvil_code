@@ -20,6 +20,7 @@ import { ConfigProvider } from "@opencode/schema/config/provider"
 import { ConfigReference } from "@opencode/schema/config/reference"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Permission } from "@opencode/schema/permission"
+import { Workflow } from "@opencode/schema/workflow"
 import { ConfigAgentV1 } from "../v1/config/agent.js"
 import { ConfigCommandV1 } from "../v1/config/command.js"
 import { ConfigMCPV1 } from "../v1/config/mcp.js"
@@ -215,6 +216,8 @@ export function normalize(input: unknown): Result {
   normalizeSkills(input, encoded, diagnostics)
   const hooks = decodeMap(input.hooks, ConfigHook.Info, ["hooks"], diagnostics, decodeEncoded)
   if (Object.keys(hooks).length || isRecord(input.hooks)) encoded.hooks = hooks
+  const workflows = decodeMap(input.workflows, Workflow.Spec, ["workflows"], diagnostics, decodeEncoded)
+  if (Object.keys(workflows).length || isRecord(input.workflows)) encoded.workflows = workflows
   normalizeMcp(input, encoded, diagnostics)
   normalizeCompaction(input, encoded, diagnostics)
   normalizePolicies(input, encoded, diagnostics)

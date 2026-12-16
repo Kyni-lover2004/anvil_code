@@ -34,12 +34,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SM_CYSCREEN, SW_SHOWNORMAL, SetCursorPos, WS_EX_TOOLWINDOW,
 };
 
+use super::Policy;
 use super::common::{encode_jpeg, max_width};
 
-pub(super) fn execute(name: &str, args: &Value) -> McpResult {
+pub(super) fn execute(name: &str, args: &Value, policy: &Policy) -> McpResult {
     match name {
-        "computer_screenshot" => screenshot(args),
-        "computer_windows" => windows(args),
+        "computer_screenshot" => screenshot(args, policy),
+        "computer_windows" => windows(args, policy),
         "computer_click" => click(args),
         "computer_type" => type_text(args),
         "computer_key" => press_key(args),
@@ -49,7 +50,30 @@ pub(super) fn execute(name: &str, args: &Value) -> McpResult {
     }
 }
 
-fn screenshot(args: &Value) -> McpResult {
+pub(super) fn frontmost_app() -> Option<String> {
+    let name = unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, &mut pid);
+        process_name(pid)
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+pub(super) fn window_owner(window_id: u64) -> Option<String> {
+    let name = unsafe {
+        let hwnd = window_id as usize as HWND;
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        process_name(pid)
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+fn screenshot(args: &Value, policy: &Policy) -> McpResult {
     let (cap_x, cap_y, width, height) = if let Some(id) = args.get("windowID").and_then(Value::as_u64) {
         let hwnd = id as usize as HWND;
         let mut rect = RECT::default();
@@ -82,12 +106,13 @@ fn screenshot(args: &Value) -> McpResult {
         (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), process_name(pid))
     };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
+    let front_allowed = !front.is_empty() && (!policy.is_active() || policy.allows(&front));
     let meta = json!({
         "logicalWidth": screen_w,
         "logicalHeight": screen_h,
         "imageWidth": img_w,
         "imageHeight": img_h,
-        "frontmostApp": if front.is_empty() { Value::Null } else { Value::String(front) },
+        "frontmostApp": if front_allowed { Value::String(front) } else { Value::Null },
         "coordinateNote": "Pass computer_click (x, y) in logical screen coordinates (0..logicalWidth, 0..logicalHeight)."
     });
     McpResult::with_image(meta.to_string(), b64, "image/jpeg")
@@ -188,7 +213,7 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> i32 {
     1
 }
 
-fn windows(args: &Value) -> McpResult {
+fn windows(args: &Value, policy: &Policy) -> McpResult {
     let include_desktop = args.get("includeDesktop").and_then(Value::as_bool).unwrap_or(false);
     let mut collected: Vec<Value> = Vec::new();
     let mut ctx = (collected, include_desktop);
@@ -196,6 +221,9 @@ fn windows(args: &Value) -> McpResult {
         EnumWindows(Some(enum_window), &mut ctx as *mut _ as LPARAM);
     }
     collected = ctx.0;
+    if policy.is_active() {
+        collected.retain(|w| w.get("app").and_then(Value::as_str).is_some_and(|app| policy.allows(app)));
+    }
     let (screen_w, screen_h, front) = unsafe {
         let fg = GetForegroundWindow();
         let mut pid = 0u32;
@@ -204,9 +232,10 @@ fn windows(args: &Value) -> McpResult {
         }
         (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), process_name(pid))
     };
+    let front_allowed = !front.is_empty() && (!policy.is_active() || policy.allows(&front));
     McpResult::json(json!({
         "screen": { "logicalWidth": screen_w, "logicalHeight": screen_h },
-        "frontmostApp": if front.is_empty() { Value::Null } else { Value::String(front) },
+        "frontmostApp": if front_allowed { Value::String(front) } else { Value::Null },
         "accessibilityTrusted": true,
         "windows": collected
     }))

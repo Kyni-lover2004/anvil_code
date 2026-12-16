@@ -449,6 +449,8 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
             connection: connectionInfo(input.connection),
             status: input.status,
           }),
+        activate: (credentialID) => integration.connection.activate(Credential.ID.make(credentialID)),
+        remove: (credentialID) => integration.connection.remove(Credential.ID.make(credentialID)),
       },
       transform: (callback) =>
         integration.transform((editor) => {

@@ -15,19 +15,114 @@ use windows as platform;
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 mod unsupported {
+    use super::Policy;
     use opencode_kit::client_mcp::McpResult;
     use serde_json::Value;
 
-    pub(super) fn execute(name: &str, _args: &Value) -> McpResult {
+    pub(super) fn execute(name: &str, _args: &Value, _policy: &Policy) -> McpResult {
         McpResult::error(format!("{name} is not supported on this operating system."))
+    }
+
+    pub(super) fn frontmost_app() -> Option<String> {
+        None
+    }
+
+    pub(super) fn window_owner(_window_id: u64) -> Option<String> {
+        None
     }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use unsupported as platform;
 
-use opencode_kit::client_mcp::{McpCall, McpTool};
-use serde_json::json;
+use opencode_kit::client_mcp::{McpCall, McpResult, McpTool};
+use serde_json::{Value, json};
+
+/// App-level sandbox for native Computer Use, mirrored from desktop settings
+/// (`computerUseEnabled` / `computerUseAllowedApps`). An empty allowlist allows every app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Policy {
+    pub enabled: bool,
+    pub allowed_apps: Vec<String>,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self { enabled: true, allowed_apps: Vec::new() }
+    }
+}
+
+impl Policy {
+    pub fn is_active(&self) -> bool {
+        self.enabled && !self.allowed_apps.is_empty()
+    }
+
+    /// Case-insensitive match against app names or executable stems; macOS `Foo.app` matches `foo`.
+    pub fn allows(&self, app: &str) -> bool {
+        if self.allowed_apps.is_empty() {
+            return true;
+        }
+        let app = app.trim();
+        let stem = app.strip_suffix(".app").unwrap_or(app);
+        self.allowed_apps.iter().any(|allowed| {
+            let allowed = allowed.trim();
+            let allowed_stem = allowed.strip_suffix(".app").unwrap_or(allowed);
+            !allowed.is_empty() && (allowed.eq_ignore_ascii_case(app) || allowed_stem.eq_ignore_ascii_case(stem))
+        })
+    }
+}
+
+fn allowed_list(policy: &Policy) -> String {
+    policy.allowed_apps.join(", ")
+}
+
+/// Checks a call against the app allowlist before any OS action runs. Fails closed on all
+/// input, launches and screen-wide captures once an allowlist is set.
+fn refusal(policy: &Policy, name: &str, args: &Value) -> Option<String> {
+    if !policy.enabled {
+        return Some("Computer Use is disabled by desktop settings (computerUseEnabled=false).".into());
+    }
+    if policy.allowed_apps.is_empty() {
+        return None;
+    }
+    match name {
+        "computer_open_app" => match args.get("app").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            Some(app) if policy.allows(app) => None,
+            Some(app) => Some(format!(
+                "Computer Use policy does not allow launching or focusing {app:?}. Allowed apps: {}.",
+                allowed_list(policy)
+            )),
+            None => Some(
+                "Computer Use policy only allows launching named apps on the allowlist (computerUseAllowedApps); path and URL targets are blocked.".into(),
+            ),
+        },
+        "computer_windows" => None,
+        "computer_screenshot" => {
+            let Some(id) = args.get("windowID").and_then(Value::as_u64) else {
+                return Some(
+                    "Computer Use policy requires computer_screenshot to target a windowID owned by an allowed app.".into(),
+                );
+            };
+            match platform::window_owner(id) {
+                Some(app) if policy.allows(&app) => None,
+                Some(app) => Some(format!(
+                    "Computer Use policy does not allow capturing window {id} owned by {app:?}. Allowed apps: {}.",
+                    allowed_list(policy)
+                )),
+                None => Some(format!("Computer Use policy could not verify the app owning window {id}; capture blocked.")),
+            }
+        }
+        "computer_click" | "computer_type" | "computer_key" | "computer_scroll" => match platform::frontmost_app() {
+            Some(app) if policy.allows(&app) => None,
+            Some(app) => Some(format!(
+                "Computer Use policy does not allow input to {app:?}. Focus an allowed app ({}).",
+                allowed_list(policy)
+            )),
+            None => Some("Computer Use policy could not verify the frontmost app; input blocked.".into()),
+        },
+        _ => Some(format!("Computer Use tool {name} is not allowed by policy.")),
+    }
+}
 
 fn os_name() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -144,13 +239,17 @@ pub fn tools() -> Vec<McpTool> {
 }
 
 /// Dispatches a `computer_*` call off the UI thread; returns `Some(call)` for non-matching names.
-pub fn call(call: McpCall) -> Option<McpCall> {
+pub fn call(call: McpCall, policy: Policy) -> Option<McpCall> {
     if !call.name.starts_with("computer_") {
         return Some(call);
     }
     drop(rune::task::spawn("desktop-computer-use", move || {
-        let res = platform::execute(&call.name, &call.arguments);
+        let res = match refusal(&policy, &call.name, &call.arguments) {
+            Some(reason) => McpResult::error(reason),
+            None => platform::execute(&call.name, &call.arguments, &policy),
+        };
         call.respond(res);
     }));
     None
 }
+

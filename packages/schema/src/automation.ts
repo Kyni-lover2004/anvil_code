@@ -4,7 +4,7 @@ import { Duration, Option, Schema } from "effect"
 import { Agent } from "./agent.js"
 import { ascending } from "./identifier.js"
 import { ProjectID } from "./project-id.js"
-import { DateTimeUtcFromMillis, NonNegativeInt, optional, statics } from "./schema.js"
+import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt, optional, statics } from "./schema.js"
 import { SessionID } from "./session-id.js"
 
 export const ID = Schema.String.check(Schema.isStartingWith("aut_")).pipe(
@@ -73,6 +73,82 @@ const absent = Schema.optionalKey(Schema.Never)
 const model = Schema.String.check(Schema.isPattern(/^[^/#]+\/[^#]+(?:#[^#]+)?$/u)).annotate({
   description: 'A model written "providerID/modelID", or "providerID/modelID#variant" to include a variant.',
 })
+
+const NonNegativeFinite = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
+
+/** Reporting window for an automation budget. Counters reset at the end of each period. */
+export const Period = Schema.Literals(["day", "week", "month", "total"]).annotate({
+  identifier: "Automation.BudgetPeriod",
+})
+export type Period = typeof Period.Type
+
+/** Limits on what an automation may spend or how often it may run. Unset fields are unlimited. */
+export const Budget = Schema.Struct({
+  period: Period.pipe(optional).annotate({
+    description: "Reset window for the counters. Defaults to total (never resets).",
+  }),
+  usd: NonNegativeFinite.pipe(optional).annotate({
+    description: "Maximum recorded model cost in US dollars per period.",
+  }),
+  tokens: NonNegativeInt.pipe(optional).annotate({
+    description: "Maximum recorded model tokens per period.",
+  }),
+  runs: NonNegativeInt.pipe(optional).annotate({
+    description: "Maximum number of runs per period.",
+  }),
+})
+  .check(
+    Schema.makeFilter((budget) =>
+      budget.usd !== undefined || budget.tokens !== undefined || budget.runs !== undefined
+        ? true
+        : "A budget needs at least one of usd, tokens or runs",
+    ),
+  )
+  .annotate({ identifier: "Automation.Budget" })
+export interface Budget extends Schema.Schema.Type<typeof Budget> {}
+
+/** One model to switch to after this many consecutive failed runs. */
+export const Escalation = Schema.Struct({
+  after: PositiveInt.annotate({ description: "Consecutive failed runs before this model takes over." }),
+  model: model.annotate({ description: 'Replacement model, "providerID/modelID" or "providerID/modelID#variant".' }),
+}).annotate({ identifier: "Automation.Escalation" })
+export interface Escalation extends Schema.Schema.Type<typeof Escalation> {}
+
+/** Stop and escalation policy for unattended runs. */
+export const Policy = Schema.Struct({
+  maxFailures: PositiveInt.pipe(optional).annotate({
+    description: "Pause the automation after this many consecutive failed runs.",
+  }),
+  escalation: Schema.Array(Escalation).pipe(optional).annotate({
+    description:
+      "Model escalation ladder for a prompt action targeting a subagent, ordered by after. The last entry whose after is reached wins.",
+  }),
+})
+  .check(
+    Schema.makeFilter((policy) => {
+      if (policy.maxFailures === undefined && policy.escalation === undefined)
+        return "A policy needs maxFailures or escalation"
+      if (policy.escalation) {
+        for (let index = 0; index < policy.escalation.length; index++) {
+          const item = policy.escalation[index]!
+          if (index > 0 && item.after <= policy.escalation[index - 1]!.after)
+            return "Escalation entries must have strictly increasing after values"
+        }
+      }
+      return true
+    }),
+  )
+  .annotate({ identifier: "Automation.Policy" })
+export interface Policy extends Schema.Schema.Type<typeof Policy> {}
+
+/** Usage accumulated in the current budget window. */
+export const Usage = Schema.Struct({
+  usd: Schema.Finite,
+  tokens: NonNegativeInt,
+  runs: NonNegativeInt,
+  windowStart: DateTimeUtcFromMillis,
+}).annotate({ identifier: "Automation.Usage" })
+export interface Usage extends Schema.Schema.Type<typeof Usage> {}
 
 /** Where a prompt action goes: an existing Session, or a new child of the creating Session with an agent on every run. */
 export const Target = Schema.Union([
@@ -155,6 +231,12 @@ export const Info = Schema.Struct({
   lastOutput: Schema.String.pipe(optional),
   /** A run that takes longer than this is stopped and recorded as failed. */
   timeout: DurationString.pipe(optional),
+  /** Spend and run limits, when configured. */
+  budget: Budget.pipe(optional),
+  /** Failure stop and model escalation policy, when configured. */
+  policy: Policy.pipe(optional),
+  /** Current budget window counters, when a budget is configured. */
+  usage: Usage.pipe(optional),
   /** True while a shell command or code run is in progress on the server that answered. Prompt runs only enqueue. */
   running: Schema.Boolean.pipe(optional),
   state: Schema.Json.pipe(optional),
@@ -223,6 +305,14 @@ export const Request = Schema.Struct({
   timeout: Schema.String.annotate({
     description: 'Max run duration for code and shell only, like "10 minutes" (no limit if unset).',
   }).pipe(optional),
+  budget: Budget.annotate({
+    description:
+      'Spend and run limits with an optional day/week/month/total reset period. Runs stop and the automation pauses when a limit is reached.',
+  }).pipe(optional),
+  policy: Policy.annotate({
+    description:
+      'Stop and escalation policy: pause after maxFailures consecutive failed runs, and switch a subagent-targeted prompt to another model after failure thresholds.',
+  }).pipe(optional),
   state: Schema.Json.annotate({
     description: "Initial JSON state (`input.state` for code actions). Defaults to `null`.",
   }).pipe(optional),
@@ -251,6 +341,12 @@ export const Update = Schema.Struct({
     .pipe(optional),
   timeout: Schema.Union([Schema.String, Schema.Literal(false)])
     .annotate({ description: 'Max run duration for code and shell only, like "10 minutes", or false to remove.' })
+    .pipe(optional),
+  budget: Schema.Union([Budget, Schema.Literal(false)])
+    .annotate({ description: "Replace the budget, or false to remove it and reset its counters." })
+    .pipe(optional),
+  policy: Schema.Union([Policy, Schema.Literal(false)])
+    .annotate({ description: "Replace the policy, or false to remove it." })
     .pipe(optional),
   state: Schema.Json.pipe(optional).annotate({
     description: "Replace saved JSON state (`input.state` for code actions). Pass `null` to reset.",

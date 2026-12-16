@@ -28,6 +28,14 @@ export const View = Schema.Struct({
   lastOutcome: Automation.Outcome.pipe(optional),
   action: Automation.Action,
   lastOutput: Schema.String.pipe(optional),
+  budget: Automation.Budget.pipe(optional),
+  policy: Automation.Policy.pipe(optional),
+  usage: Schema.Struct({
+    usd: Schema.Finite,
+    tokens: Schema.Number,
+    runs: Schema.Number,
+    windowStart: Schema.String,
+  }).pipe(optional),
   state: Schema.Json.pipe(optional),
 })
 export type View = typeof View.Type
@@ -95,7 +103,7 @@ export const Plugin = {
         editor.add({
           name: "create",
           description:
-            "Create an automation that runs a prompt, a Code Mode script, or a shell command once at a set time, on an interval, on a cron, or when an MCP server sends an event.",
+            "Create an automation that runs a prompt, a Code Mode script, or a shell command once at a set time, on an interval, on a cron, or when an MCP server sends an event. Optional budget (usd/tokens/runs with day/week/month/total period) pauses it at the limit; optional policy pauses after maxFailures consecutive failures and escalates a subagent prompt's model.",
           input: Automation.Request,
           output: View,
           options: { namespace: "automation", codemode: true },
@@ -214,6 +222,8 @@ function summary(view: View) {
     view.nextDueAt && `next ${view.nextDueAt}`,
     view.expires && `expires ${view.expires}`,
     view.timeout && `timeout ${view.timeout}`,
+    view.budget && `budget ${budgetSummary(view.budget, view.usage)}`,
+    view.policy && `policy ${policySummary(view.policy)}`,
     action,
     view.lastOutput && `output: ${JSON.stringify(clip(view.lastOutput))}`,
   ]
@@ -260,6 +270,29 @@ function actionSummary(action: Automation.Action) {
   }
 }
 
+function budgetSummary(budget: Automation.Budget, usage: View["usage"]) {
+  const parts = [
+    budget.usd === undefined ? undefined : `${budget.usd}`,
+    budget.tokens === undefined ? undefined : `${budget.tokens} tokens`,
+    budget.runs === undefined ? undefined : `${budget.runs} runs`,
+  ].filter(Boolean)
+  const period = budget.period ?? "total"
+  const seen = usage
+    ? ` (used ${usage.usd.toFixed(4)}, ${usage.tokens} tokens, ${usage.runs} runs)`
+    : ""
+  return `${parts.join(", ")} per ${period}${seen}`
+}
+
+function policySummary(policy: Automation.Policy) {
+  const parts = [
+    policy.maxFailures === undefined ? undefined : `pause after ${policy.maxFailures} failures`,
+    policy.escalation && policy.escalation.length > 0
+      ? `escalate to ${policy.escalation.map((entry) => `${entry.model} after ${entry.after}`).join(", ")}`
+      : undefined,
+  ].filter(Boolean)
+  return parts.join("; ")
+}
+
 function clip(text: string) {
   return text.length > 80 ? `${text.slice(0, 79)}…` : text
 }
@@ -286,6 +319,16 @@ function toView(info: Automation.Info): View {
     lastRunAt: local(info.lastRunAt),
     lastOutcome: info.lastOutcome,
     lastOutput: info.lastOutput,
+    ...(info.budget !== undefined && { budget: info.budget }),
+    ...(info.policy !== undefined && { policy: info.policy }),
+    ...(info.usage !== undefined && {
+      usage: {
+        usd: info.usage.usd,
+        tokens: info.usage.tokens,
+        runs: info.usage.runs,
+        windowStart: local(info.usage.windowStart) ?? DateTime.formatIso(info.usage.windowStart),
+      },
+    }),
     state: info.state,
   }
 }

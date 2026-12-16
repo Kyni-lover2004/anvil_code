@@ -68,3 +68,37 @@ test("code results reject unsupported destinations and malformed sends instead o
     expect(Result.isFailure(Automation.decodeCodeResult({ state: 1, done: true, send }))).toBe(true)
   expect(Result.isFailure(Automation.decodeCodeResult({ done: "yes", send: { prompt: "x" } }))).toBe(true)
 })
+
+test("budgets and policies validate limits and escalation order", () => {
+  const budget = Schema.decodeUnknownResult(Automation.Budget)
+  expect(Result.isSuccess(budget({ usd: 2.5, runs: 10, period: "day" }))).toBe(true)
+  expect(Result.isSuccess(budget({ tokens: 0 }))).toBe(true)
+  for (const invalid of [{}, { usd: -1 }, { runs: 1.5 }, { period: "hour", runs: 1 }, { usd: Number.NaN }])
+    expect(Result.isFailure(budget(invalid))).toBe(true)
+
+  const policy = Schema.decodeUnknownResult(Automation.Policy)
+  expect(Result.isSuccess(policy({ maxFailures: 3 }))).toBe(true)
+  expect(
+    Result.isSuccess(
+      policy({
+        escalation: [
+          { after: 1, model: "provider/fast" },
+          { after: 2, model: "provider/strong#high" },
+        ],
+      }),
+    ),
+  ).toBe(true)
+  for (const invalid of [
+    {},
+    { maxFailures: 0 },
+    { escalation: [{ after: 0, model: "provider/fast" }] },
+    { escalation: [{ after: 1, model: "model" }] },
+    {
+      escalation: [
+        { after: 2, model: "provider/fast" },
+        { after: 2, model: "provider/strong" },
+      ],
+    },
+  ])
+    expect(Result.isFailure(policy(invalid))).toBe(true)
+})

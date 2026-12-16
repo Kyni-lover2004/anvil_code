@@ -1,3 +1,4 @@
+import { Credential } from "@opencode/schema/credential"
 import { Session } from "@opencode/schema/session"
 import { Tool } from "@opencode/schema/tool"
 import type { Rpc } from "@opencode/schema/rpc"
@@ -566,6 +567,8 @@ export function fromPromise(plugin: Plugin) {
               active: (id) => Effect.runPromiseWith(runtime)(host.integration.connection.active(id)),
               resolve: (connection) => Effect.runPromiseWith(runtime)(host.integration.connection.resolve(connection)),
               status: (input) => run(host.integration.connection.status(input)),
+              activate: (credentialID) => run(host.integration.connection.activate(Credential.ID.make(credentialID))),
+              remove: (credentialID) => run(host.integration.connection.remove(Credential.ID.make(credentialID))),
             },
           },
           mcp: {

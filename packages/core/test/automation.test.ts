@@ -2899,3 +2899,204 @@ describe("Automation", () => {
     )
   })
 })
+
+describe("Automation budgets and policies", () => {
+  it.effect("pauses at the run budget and reports usage", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "budgeted",
+        trigger: every("1 minute"),
+        action: prompt("poll"),
+        budget: { period: "total", runs: 1 },
+      })
+      expect(automation.usage).toMatchObject({ usd: 0, tokens: 0, runs: 0 })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({
+        status: "active",
+        runCount: 1,
+        usage: { runs: 1 },
+      })
+      expect(yield* pendingIDs).toEqual([messageID(automation, 1)])
+
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      const paused = yield* automations.get(automation.id)
+      expect(paused).toMatchObject({
+        status: "paused",
+        runCount: 1,
+        lastOutcome: "failed",
+        lastOutput: expect.stringContaining("Budget reached: 1/1 runs"),
+      })
+      expect(yield* pendingIDs).toEqual([messageID(automation, 1)])
+
+      // Removing the budget and resuming lets it run again with a reset window.
+      const cleared = yield* automations.update({ id: automation.id, budget: false })
+      expect(cleared.budget).toBeUndefined()
+      expect(cleared.usage).toBeUndefined()
+      yield* deliver
+      yield* automations.resume(automation.id)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({ status: "active", runCount: 2 })
+    }),
+  )
+
+  it.effect("resets a periodic budget window", () =>
+    Effect.gen(function* () {
+      yield* setTime("2026-10-26T12:00:00Z")
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "daily",
+        trigger: { type: "at", at: "in 1 hour" },
+        action: prompt("once"),
+        budget: { period: "day", runs: 1 },
+      })
+      yield* TestClock.adjust("1 hour")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({ status: "done", runCount: 1 })
+      expect((yield* automations.get(automation.id)).usage).toMatchObject({ runs: 1 })
+
+      const repeating = yield* automations.create({
+        sessionID,
+        name: "repeating",
+        trigger: every("1 day"),
+        action: prompt("poll"),
+        budget: { period: "day", runs: 1 },
+      })
+      yield* setTime("2026-10-27T13:01:00Z")
+      yield* automations.tick
+      expect(yield* automations.get(repeating.id)).toMatchObject({
+        status: "active",
+        runCount: 1,
+        usage: { runs: 1 },
+      })
+    }),
+  )
+
+  it.effect("counts model cost from run child sessions against a usd budget", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "priced",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "triage", to: { subagent: Agent.ID.make("helper") } },
+        budget: { usd: 0.5 },
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({ status: "active", runCount: 1 })
+      const { db } = yield* Database.Service
+      const child = Session.ID.make(`ses_${automation.id}_1`)
+      yield* db
+        .update(SessionTable)
+        .set({ cost: 0.75, tokens_input: 100, tokens_output: 50 })
+        .where(eq(SessionTable.id, child))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      const paused = yield* automations.get(automation.id)
+      expect(paused).toMatchObject({
+        status: "paused",
+        runCount: 1,
+        lastOutput: expect.stringContaining("Budget reached: $0.7500/$0.50"),
+      })
+      expect(paused.usage?.usd).toBeCloseTo(0.75)
+      expect(paused.usage?.tokens).toBeGreaterThanOrEqual(150)
+    }),
+  )
+
+  it.effect("pauses after maxFailures consecutive failures", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const automation = yield* automations.create({
+        sessionID,
+        name: "flaky",
+        trigger: every("1 minute"),
+        action: code(`throw new Error("boom")`),
+        policy: { maxFailures: 2 },
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* automations.get(automation.id)).toMatchObject({ status: "active", lastOutcome: "failed" })
+      expect(yield* failures(automation.id)).toBe(1)
+
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      const paused = yield* automations.get(automation.id)
+      expect(paused).toMatchObject({
+        status: "paused",
+        lastOutcome: "failed",
+        lastOutput: expect.stringContaining("Paused after 2 consecutive failures (limit 2)"),
+      })
+      expect(yield* failures(automation.id)).toBe(2)
+    }),
+  )
+
+  it.effect("escalates the subagent model after failure thresholds and resets after success", () =>
+    Effect.gen(function* () {
+      const automations = yield* setup()
+      const sessions = yield* Session.Service
+      availableModels = [
+        Model.Info.default(Provider.ID.make("test"), Model.ID.make("subagent")),
+        Model.Info.default(Provider.ID.make("test"), Model.ID.make("escalated")),
+      ]
+      const helper = Agent.ID.make("helper")
+      const automation = yield* automations.create({
+        sessionID,
+        name: "triage",
+        trigger: every("1 minute"),
+        action: { type: "prompt", prompt: "triage", to: { subagent: helper, model: "test/subagent" } },
+        policy: {
+          escalation: [
+            { after: 1, model: "test/escalated" },
+            { after: 3, model: "test/escalated" },
+          ],
+        },
+      })
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.get(Session.ID.make(`ses_${automation.id}_1`))).toMatchObject({
+        model: { providerID: "test", id: "subagent" },
+      })
+
+      const { db } = yield* Database.Service
+      yield* db
+        .update(AutomationTable)
+        .set({ failures: 2 })
+        .where(eq(AutomationTable.id, automation.id))
+        .run()
+        .pipe(Effect.orDie)
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.get(Session.ID.make(`ses_${automation.id}_2`))).toMatchObject({
+        model: { providerID: "test", id: "escalated" },
+      })
+      expect(yield* failures(automation.id)).toBe(0)
+
+      yield* TestClock.adjust("1 minute")
+      yield* automations.tick
+      expect(yield* sessions.get(Session.ID.make(`ses_${automation.id}_3`))).toMatchObject({
+        model: { providerID: "test", id: "subagent" },
+      })
+
+      // Escalation is only meaningful for a prompt targeting a subagent.
+      expect(
+        yield* Effect.flip(
+          automations.create({
+            sessionID,
+            name: "bad",
+            trigger: every("1 minute"),
+            action: prompt("x"),
+            policy: { escalation: [{ after: 1, model: "test/escalated" }] },
+          }),
+        ),
+      ).toMatchObject({ reason: "policy.escalation requires a prompt action targeting a subagent" })
+    }),
+  )
+})

@@ -12,7 +12,7 @@ const layer = AppNodeBuilder.build(LayerNode.group([Integration.node, Bus.node])
 const it = testEffect(layer)
 
 describe("IntegrationsPlugin", () => {
-  it.effect("registers GitHub, Linear, Jira, Slack and Telegram connection methods", () =>
+  it.effect("registers built-in connector definitions and their connection methods", () =>
     Effect.gen(function* () {
       const integrations = yield* Integration.Service
       const scope = yield* Scope.fork(yield* Scope.Scope)
@@ -21,7 +21,17 @@ describe("IntegrationsPlugin", () => {
       )
 
       const list = yield* integrations.list()
-      expect(list.map((entry) => String(entry.id)).sort()).toEqual(["github", "jira", "linear", "slack", "telegram"])
+      expect(list.map((entry) => String(entry.id)).sort()).toEqual([
+        "github",
+        "gitlab",
+        "http",
+        "jira",
+        "linear",
+        "notion",
+        "postgres",
+        "slack",
+        "telegram",
+      ])
       for (const entry of list) {
         expect(entry.metadata).toMatchObject({ source: "builtin", category: "integration" })
         expect(entry.methods.some((method) => method.type === "key")).toBe(true)
@@ -37,6 +47,31 @@ describe("IntegrationsPlugin", () => {
 
       const env = jira?.methods.find((method) => method.type === "env")
       expect(env).toMatchObject({ type: "env", names: ["JIRA_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"] })
+
+      const gitlab = yield* integrations.get(Integration.ID.make("gitlab"))
+      expect(gitlab?.methods.find((method) => method.type === "key")?.form?.map((field) => field.key)).toEqual([
+        "instanceUrl",
+      ])
+      expect(gitlab?.methods.find((method) => method.type === "env")).toMatchObject({
+        type: "env",
+        names: ["GITLAB_TOKEN"],
+      })
+
+      const postgres = yield* integrations.get(Integration.ID.make("postgres"))
+      expect(postgres?.methods.find((method) => method.type === "key")?.form?.map((field) => field.key)).toEqual([
+        "host",
+        "port",
+        "database",
+        "user",
+        "sslmode",
+      ])
+
+      const http = yield* integrations.get(Integration.ID.make("http"))
+      expect(http?.methods.find((method) => method.type === "key")?.form?.map((field) => field.key)).toEqual([
+        "baseUrl",
+        "header",
+        "scheme",
+      ])
 
       yield* Scope.close(scope, Exit.void)
       expect(yield* integrations.list()).toEqual([])

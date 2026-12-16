@@ -90,6 +90,121 @@ const DEFINITIONS: ReadonlyArray<Definition> = [
       env: ["TELEGRAM_BOT_TOKEN"],
     },
   },
+  {
+    id: "gitlab",
+    name: "GitLab",
+    description: "Projects, merge requests, pipelines and issues on gitlab.com or a self-managed GitLab instance.",
+    keys: {
+      keyLabel: "Personal access token",
+      form: [
+        {
+          type: "string",
+          key: "instanceUrl",
+          title: "Instance URL",
+          description: "Base URL of your GitLab instance. Leave blank to use https://gitlab.com.",
+          format: "uri",
+          placeholder: "https://gitlab.com",
+          default: "https://gitlab.com",
+          required: false,
+        },
+      ],
+      env: ["GITLAB_TOKEN"],
+    },
+  },
+  {
+    id: "notion",
+    name: "Notion",
+    description: "Pages, databases and search through the Notion API.",
+    keys: {
+      keyLabel: "Internal integration token",
+      env: ["NOTION_API_KEY", "NOTION_TOKEN"],
+    },
+  },
+  {
+    id: "postgres",
+    name: "PostgreSQL",
+    description: "Queries and schema inspection against a PostgreSQL database.",
+    keys: {
+      keyLabel: "Password",
+      form: [
+        {
+          type: "string",
+          key: "host",
+          title: "Host",
+          placeholder: "localhost",
+          required: true,
+        },
+        {
+          type: "integer",
+          key: "port",
+          title: "Port",
+          default: 5432,
+          minimum: 1,
+          maximum: 65535,
+          required: false,
+        },
+        {
+          type: "string",
+          key: "database",
+          title: "Database",
+          placeholder: "postgres",
+          required: true,
+        },
+        {
+          type: "string",
+          key: "user",
+          title: "User",
+          placeholder: "postgres",
+          required: true,
+        },
+        {
+          type: "string",
+          key: "sslmode",
+          title: "SSL mode",
+          description: "PostgreSQL sslmode value, such as require, prefer or disable.",
+          default: "prefer",
+          required: false,
+        },
+      ],
+      env: ["DATABASE_URL", "POSTGRES_URL"],
+    },
+  },
+  {
+    id: "http",
+    name: "HTTP API",
+    description: "Authenticated HTTP requests against a REST or JSON API with a base URL.",
+    keys: {
+      keyLabel: "API token",
+      form: [
+        {
+          type: "string",
+          key: "baseUrl",
+          title: "Base URL",
+          description: "Base URL that requests are resolved against, for example https://api.example.com",
+          format: "uri",
+          placeholder: "https://api.example.com",
+          required: true,
+        },
+        {
+          type: "string",
+          key: "header",
+          title: "Header name",
+          description: "Request header that carries the credential.",
+          default: "Authorization",
+          required: false,
+        },
+        {
+          type: "string",
+          key: "scheme",
+          title: "Header scheme",
+          description: "Prefix placed before the token, such as Bearer. Leave blank to send the raw token.",
+          default: "Bearer",
+          required: false,
+        },
+      ],
+      env: ["HTTP_API_TOKEN", "HTTP_TOKEN"],
+    },
+  },
 ]
 
 export const Plugin = define({

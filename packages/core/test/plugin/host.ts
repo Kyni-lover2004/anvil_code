@@ -121,6 +121,8 @@ export function host(overrides: Overrides = {}): Plugin.Context {
         active: () => Effect.die("unused integration.connection.active"),
         resolve: () => Effect.die("unused integration.connection.resolve"),
         status: () => Effect.die("unused integration.connection.status"),
+        activate: () => Effect.die("unused integration.connection.activate"),
+        remove: () => Effect.die("unused integration.connection.remove"),
       },
     },
     mcp: overrides.mcp ?? {
@@ -336,22 +338,81 @@ export function modelHost(models: Model.Interface): Plugin.Context["model"] {
 
 export function integrationHost(integration: Integration.Interface): Plugin.Context["integration"] {
   return {
-    list: () => Effect.die("unused integration.list"),
-    get: () => Effect.die("unused integration.get"),
+    list: () => integration.list().pipe(Effect.map(located)),
+    get: (input) =>
+      integration.get(Integration.ID.make(input.integrationID)).pipe(
+        Effect.flatMap((item) =>
+          item
+            ? Effect.succeed(located(item))
+            : Effect.fail(new Error(`Integration not found: ${input.integrationID}`)),
+        ),
+      ),
     connect: {
-      key: () => Effect.die("unused integration.connect.key"),
-      external: () => Effect.die("unused integration.connect.external"),
+      key: (input) =>
+        integration.connection.key({
+          integrationID: Integration.ID.make(input.integrationID),
+          key: input.key,
+          answer: input.answer,
+          label: input.label,
+        }),
+      external: (input) =>
+        integration.connection.external({
+          integrationID: Integration.ID.make(input.integrationID),
+          methodID: Integration.MethodID.make(input.methodID),
+          answer: input.answer,
+          label: input.label,
+        }),
     },
     oauth: {
-      connect: () => Effect.die("unused integration.oauth.connect"),
-      status: () => Effect.die("unused integration.oauth.status"),
-      complete: () => Effect.die("unused integration.oauth.complete"),
-      cancel: () => Effect.die("unused integration.oauth.cancel"),
+      connect: (input) =>
+        integration.oauth
+          .connect({
+            integrationID: Integration.ID.make(input.integrationID),
+            methodID: Integration.MethodID.make(input.methodID),
+            answer: input.answer,
+            label: input.label,
+          })
+          .pipe(Effect.map(located)),
+      status: (input) =>
+        integration.oauth
+          .status({
+            integrationID: Integration.ID.make(input.integrationID),
+            attemptID: Integration.AttemptID.make(input.attemptID),
+          })
+          .pipe(Effect.map(located)),
+      complete: (input) =>
+        integration.oauth.complete({
+          integrationID: Integration.ID.make(input.integrationID),
+          attemptID: Integration.AttemptID.make(input.attemptID),
+          code: input.code,
+        }),
+      cancel: (input) =>
+        integration.oauth.cancel({
+          integrationID: Integration.ID.make(input.integrationID),
+          attemptID: Integration.AttemptID.make(input.attemptID),
+        }),
     },
     command: {
-      connect: () => Effect.die("unused integration.command.connect"),
-      status: () => Effect.die("unused integration.command.status"),
-      cancel: () => Effect.die("unused integration.command.cancel"),
+      connect: (input) =>
+        integration.command
+          .connect({
+            integrationID: Integration.ID.make(input.integrationID),
+            methodID: Integration.MethodID.make(input.methodID),
+            label: input.label,
+          })
+          .pipe(Effect.map(located)),
+      status: (input) =>
+        integration.command
+          .status({
+            integrationID: Integration.ID.make(input.integrationID),
+            attemptID: Integration.AttemptID.make(input.attemptID),
+          })
+          .pipe(Effect.map(located)),
+      cancel: (input) =>
+        integration.command.cancel({
+          integrationID: Integration.ID.make(input.integrationID),
+          attemptID: Integration.AttemptID.make(input.attemptID),
+        }),
     },
     reload: integration.reload,
     connection: {
@@ -369,6 +430,8 @@ export function integrationHost(integration: Integration.Interface): Plugin.Cont
               : input.connection,
           status: input.status,
         }),
+      activate: (id) => integration.connection.activate(Credential.ID.make(id)),
+      remove: (id) => integration.connection.remove(Credential.ID.make(id)),
     },
     transform: (callback) =>
       integration.transform((editor) =>

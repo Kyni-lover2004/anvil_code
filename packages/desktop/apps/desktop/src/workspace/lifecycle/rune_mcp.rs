@@ -348,7 +348,11 @@ impl RuneMcpHost for App {
         }
         // The host's own tools answer before any plugin's, woken or not.
         let call = crate::plugin_host::native::app_control::call(self, call, tx)?;
-        let call = crate::plugin_host::native::computer_use::call(call)?;
+        let policy = crate::plugin_host::native::computer_use::Policy {
+            enabled: self.settings.computer_use_enabled,
+            allowed_apps: self.settings.computer_use_allowed_apps.clone(),
+        };
+        let call = crate::plugin_host::native::computer_use::call(call, policy)?;
         crate::plugin_host::mcp_call(self, session_id, call, tx)
     }
 

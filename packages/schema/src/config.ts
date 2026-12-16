@@ -28,6 +28,7 @@ import { ConfigWatcher } from "./config/watcher.js"
 import { ConfigSandbox } from "./config/sandbox.js"
 import { ConfigWarming } from "./config/warming.js"
 import { ConfigWorktree } from "./config/worktree.js"
+import { Workflow } from "./workflow.js"
 
 export class Info extends Schema.Class<Info>("Config.Info")({
   $schema: optional(Schema.String).annotate({
@@ -68,6 +69,10 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   automations: Schema.Boolean.pipe(optional).annotate({
     description:
       "Run prompts, shell commands or Code Mode actions on a timer, on a cron schedule, or on push events from connected MCP servers. Defaults to true; set false to disable.",
+  }),
+  workflows: Schema.Record(Schema.String, Workflow.Spec).pipe(optional).annotate({
+    description:
+      "Named dynamic workflows: dependency-ordered steps that run prompts, shell commands or Code Mode actions with conditions, templates, retries and timeouts.",
   }),
   permissions: Permission.Ruleset.pipe(optional).annotate({
     description: "Ordered tool permission rules applied to agent tool use",
