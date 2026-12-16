@@ -21,6 +21,7 @@ import { ConfigAgentPlugin } from "../config/plugin/agent.js"
 import { ConfigCommandPlugin } from "../config/plugin/command.js"
 import { ConfigFormatterPlugin } from "../config/plugin/formatter.js"
 import { ConfigIdentityPlugin } from "../config/plugin/identity.js"
+import { ConfigHooksPlugin } from "../config/plugin/hooks.js"
 import { ConfigInstructionPlugin } from "../config/plugin/instruction.js"
 import { ConfigMcpPlugin } from "../config/plugin/mcp.js"
 import { ConfigObservers } from "../config/plugin/observers.js"
@@ -136,6 +137,8 @@ import { IntegrationsPlugin } from "./integrations.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
+import { MarketplaceService } from "../marketplace/service.js"
+import { MarketplaceTool } from "../tool/plugin/marketplace.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
 import { OptimizePlugin } from "./optimize.js"
@@ -187,6 +190,7 @@ const nodes = [
   Machines.node,
   ModelsDev.node,
   Mcp.node,
+  MarketplaceService.node,
   Npm.node,
   Permission.node,
   Form.node,
@@ -228,6 +232,7 @@ const pre = [
   ToolInputRepairPlugin.Plugin,
   ConfigObservers.worktree,
   ConfigMcpPlugin.Plugin,
+  ConfigHooksPlugin.Plugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
   IntegrationsPlugin.Plugin,
@@ -260,6 +265,7 @@ const pre = [
   OpenCodeTools.Plugin,
   McpEventTools.Plugin,
   McpResourceTools.Plugin,
+  MarketplaceTool.Plugin,
   QuestionTool.Plugin,
   ReadTool.Plugin,
   DiagnosticsTool.Plugin,
