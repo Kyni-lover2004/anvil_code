@@ -115,7 +115,8 @@ jobs:
         run: |
           $tag = '${{ steps.meta.outputs.release_tag }}'
           $ver = '${{ steps.meta.outputs.app_version }}'
-          $files = @(Get-ChildItem -Path dist-win -Include '*.exe', '*.zip' -File | ForEach-Object FullName)
+          $files = @(Get-ChildItem -LiteralPath dist-win -File | Where-Object { $_.Extension -in @('.exe', '.zip') } | ForEach-Object FullName)
+          if ($files.Count -eq 0) { throw 'No .exe or .zip release assets found in dist-win' }
           $exists = $false
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { $exists = $true }
