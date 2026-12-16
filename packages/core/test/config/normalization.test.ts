@@ -117,6 +117,17 @@ describe("ConfigNormalize", () => {
     expect(Duration.toMillis(info.warming.duration ?? Duration.zero)).toBe(1_800_000)
   })
 
+  test("normalizes browser verification configuration", () => {
+    for (const verification of ["off", "auto", "required"] as const) {
+      const result = normalized({ browser: { verification } })
+      expect(result.diagnostics).toEqual([])
+      expect(Schema.decodeUnknownSync(Info)(result.encoded).browser?.verification).toBe(verification)
+    }
+    const invalid = normalized({ browser: { verification: "always" } })
+    expect(invalid.diagnostics.map((item) => item.path)).toEqual([["browser"]])
+    expect(invalid.encoded.browser).toBeUndefined()
+  })
+
   test("preserves arbitrary JSON-round-tripped native configuration", () => {
     const result = Effect.runSync(
       Arbitrary.checkEffect(

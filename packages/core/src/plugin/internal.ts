@@ -120,6 +120,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@opencode/plugin-browser"
+import { BrowserVerifyPlugin } from "./browser-verify.js"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
 import { CommandPlugin } from "./command.js"
@@ -298,6 +299,7 @@ const post = [
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,
+  BrowserVerifyPlugin.Plugin,
   ConfigCommandPlugin.Plugin,
   ConfigObservers.compaction,
   ConfigFormatterPlugin.Plugin,

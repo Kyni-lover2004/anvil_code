@@ -5,6 +5,7 @@ import { ephemeral, inventory } from "./event.js"
 import { Permission } from "./permission.js"
 import { AbsolutePath, optional } from "./schema.js"
 import { ConfigAgent } from "./config/agent.js"
+import { ConfigBrowser } from "./config/browser.js"
 import { ConfigMedia } from "./config/media.js"
 import { ConfigCompaction } from "./config/compaction.js"
 import { ConfigCostLimit } from "./config/cost-limit.js"
@@ -95,6 +96,9 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   lsp: ConfigLSP.Info.pipe(optional).annotate({
     description: "Enable built-in language servers or configure server overrides",
+  }),
+  browser: ConfigBrowser.Info.pipe(optional).annotate({
+    description: "Browser verification configuration for UI-affecting edits",
   }),
   media: ConfigMedia.Info.pipe(optional).annotate({
     description: "Media processing configuration",
