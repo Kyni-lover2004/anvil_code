@@ -54,6 +54,55 @@ fn pick_organize(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
     s.sync_tab_layout(tx);
 }
 
+fn core_flag(h: &dyn SettingsHost, name: &str) -> bool {
+    h.server_flag(&h.active_server_key(), name).unwrap_or(false)
+}
+
+fn set_core_flag(h: &mut dyn SettingsHost, name: &'static str, on: bool) {
+    let server = h.active_server_key();
+    h.set_server_flag(&server, name, on);
+}
+
+fn full_codemode_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "full_codemode")
+}
+
+fn mcp_apps_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "mcp_apps")
+}
+
+fn artifacts_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "artifacts")
+}
+
+fn env_secrets_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "env_secrets")
+}
+
+fn sidebar_multi_select_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "sidebar_multi_select")
+}
+
+fn set_full_codemode_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "full_codemode", on);
+}
+
+fn set_mcp_apps_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "mcp_apps", on);
+}
+
+fn set_artifacts_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "artifacts", on);
+}
+
+fn set_env_secrets_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "env_secrets", on);
+}
+
+fn set_sidebar_multi_select_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "sidebar_multi_select", on);
+}
+
 const fn exp_switch(
     target: &'static str,
     control: &'static str,
@@ -106,6 +155,56 @@ pub const PREFERENCES: &[PreferenceRow] = &[
     exp_switch("settings-snooze-tabs", "snooze-tabs-switch", key!("rune.settings.experimental.row.snoozeTabs.title"), key!("rune.settings.experimental.row.snoozeTabs.description"), Settings::snooze_tabs, |x, on| x.snooze_tabs = Some(on), "snooze later remind hide tabs away come back timer"),
     #[cfg(target_os = "macos")]
     exp_switch("settings-styled-menus", "styled-menus-switch", key!("rune.settings.experimental.row.styledMenus.title"), key!("rune.settings.experimental.row.styledMenus.description"), Settings::styled_menus, |x, on| x.styled_menus = Some(on), "styled menus drawn popover native nsmenu context menu"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-full-codemode", "core-full-codemode-switch"),
+        key!("rune.settings.experimental.row.coreFlags.fullCodemode.title"),
+        key!("rune.settings.experimental.row.coreFlags.fullCodemode.description"),
+        |_| false,
+        set_full_codemode_flag,
+    )
+    .read_host(full_codemode_flag)
+    .keywords("full codemode model tools execute server flag"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-mcp-apps", "core-mcp-apps-switch"),
+        key!("rune.settings.experimental.row.coreFlags.mcpApps.title"),
+        key!("rune.settings.experimental.row.coreFlags.mcpApps.description"),
+        |_| false,
+        set_mcp_apps_flag,
+    )
+    .read_host(mcp_apps_flag)
+    .keywords("mcp apps interactive ui resources server flag"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-artifacts", "core-artifacts-switch"),
+        key!("rune.settings.experimental.row.coreFlags.artifacts.title"),
+        key!("rune.settings.experimental.row.coreFlags.artifacts.description"),
+        |_| false,
+        set_artifacts_flag,
+    )
+    .read_host(artifacts_flag)
+    .keywords("artifacts previews providers experimental server flag"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-env-secrets", "core-env-secrets-switch"),
+        key!("rune.settings.experimental.row.coreFlags.envSecrets.title"),
+        key!("rune.settings.experimental.row.coreFlags.envSecrets.description"),
+        |_| false,
+        set_env_secrets_flag,
+    )
+    .read_host(env_secrets_flag)
+    .keywords("environment secrets env write-only shell scrub server flag"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-sidebar-multi-select", "core-sidebar-multi-select-switch"),
+        key!("rune.settings.experimental.row.coreFlags.sidebarMultiSelect.title"),
+        key!("rune.settings.experimental.row.coreFlags.sidebarMultiSelect.description"),
+        |_| false,
+        set_sidebar_multi_select_flag,
+    )
+    .read_host(sidebar_multi_select_flag)
+    .keywords("sidebar multi select sessions tabs shift cmd server flag"),
 ];
 
 pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {

@@ -537,6 +537,11 @@ pub(crate) fn on_sse_event(s: &mut App, ty: &str, data: &serde_json::Value) -> b
     false
 }
 
+/// Refetches a server's active flag entries after a config write from this window.
+pub(crate) fn config_changed(s: &mut App, server: &ServerKey) {
+    apply(s, Event::ConfigUpdated { server: server.clone(), raw_dir: None }, None);
+}
+
 /// Refetches the active server's flags after a reconnect, keeping last values meanwhile (skipping dormant ones).
 pub(crate) fn reset_server(s: &mut App) {
     let server = crate::servers::runtime::active(s).clone();

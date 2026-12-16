@@ -3,6 +3,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use opencode_i18n::{plural, t};
 use opencode_kit::model::{Message, Pending};
 use rune::{Color, Shape, TextStyle, Tracked, canvas};
 use rune_kit::diff::FileStatus;
@@ -45,23 +46,15 @@ pub(crate) fn stamp(s: &App) -> u64 {
     h.finish()
 }
 
-fn format_k(tokens: u64, ru: bool) -> String {
+fn format_k(tokens: u64) -> String {
     if tokens >= 1_000_000 {
-        let val = tokens as f64 / 1_000_000.0;
-        if ru {
-            format!("{val:.1} млн").replace('.', ",")
-        } else {
-            format!("{val:.1}M")
-        }
+        let value = opencode_i18n::fraction_digits(tokens as f64 / 1_000_000.0, 1, 1);
+        t!("rune.overview.tokens.million", value = value)
     } else if tokens >= 1_000 {
-        let val = tokens as f64 / 1_000.0;
-        if ru {
-            format!("{val:.1} тыс.").replace('.', ",")
-        } else {
-            format!("{val:.1}k")
-        }
+        let value = opencode_i18n::fraction_digits(tokens as f64 / 1_000.0, 1, 1);
+        t!("rune.overview.tokens.thousand", value = value)
     } else {
-        tokens.to_string()
+        opencode_i18n::integer(tokens as i64)
     }
 }
 
@@ -124,7 +117,6 @@ fn context_dot_chart(p: &Pal, points: &[f32], chart_w: f32) -> El {
 pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Option<El> {
     let sid = s.active_session_id()?;
     let p = &crate::palette::pal(ui_p.dark);
-    let ru = opencode_i18n::locale().id().starts_with("ru");
     let info = s.session_untracked(sid);
     let transcript = Tracked::untracked(&s.transcripts).get(sid);
 
@@ -138,11 +130,11 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
     let busy = Tracked::untracked(&s.running).contains(sid);
     let attention = has_attention(s, sid);
     let (status_color, status_label) = if attention {
-        (hex("#f1e9b4", p.muted), if ru { "Ждёт ответа" } else { "Waiting" })
+        (hex("#f1e9b4", p.muted), t!("rune.overview.status.waiting"))
     } else if busy {
-        (hex("#3ecf8e", p.success), if ru { "Работает" } else { "Working" })
+        (hex("#3ecf8e", p.success), t!("rune.overview.status.working"))
     } else {
-        (hex("#3ecf8e", p.success), if ru { "Завершено" } else { "Completed" })
+        (hex("#3ecf8e", p.success), t!("rune.overview.status.completed"))
     };
 
     let mut turns = 0usize;
@@ -203,7 +195,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
     let sep = |key: &'static str| el().key(key).w_full().h(1.0).fill(p.border);
 
     // Header
-    let header_title = if ru { "Обзор задачи" } else { "Task overview" };
+    let header_title = t!("rune.overview.title");
     let top_bar = row()
         .key("overview-top-bar")
         .w_full()
@@ -216,7 +208,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
             row()
                 .key("overview-close")
                 .role("button")
-                .label_static("Close overview")
+                .label_static(t!("rune.overview.close"))
                 .size(26.0, 26.0)
                 .radius(6.0)
                 .center()
@@ -232,20 +224,15 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         );
 
     // 1. Task section
-    let turn_meta = if model_name.is_empty() {
-        if ru { format!("ход {}", turns.max(1)) } else { format!("turn {}", turns.max(1)) }
-    } else if ru {
-        format!("ход {} · {}", turns.max(1), model_name)
-    } else {
-        format!("turn {} · {}", turns.max(1), model_name)
-    };
+    let turn_label = plural!("rune.overview.turns", turns.max(1));
+    let turn_meta = if model_name.is_empty() { turn_label } else { format!("{turn_label} · {model_name}") };
     let task_section = col()
         .key("overview-sec-task")
         .w_full()
         .px(16.0)
         .py(14.0)
         .gap(8.0)
-        .child(text(if ru { "Задача" } else { "Task" }).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
+        .child(text(t!("rune.overview.section.task")).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
         .child(
             row()
                 .w_full()
@@ -272,7 +259,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         .px(16.0)
         .py(14.0)
         .gap(8.0)
-        .child(text(if ru { "Где идёт" } else { "Workspace" }).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
+        .child(text(t!("rune.overview.section.workspace")).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
         .child(
             text(if dir.is_empty() { "~" } else { dir })
                 .font(TextStyle::new(12.0, 440.0).lh(16.0))
@@ -289,26 +276,18 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
                 .child(text(branch_label.to_owned()).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.text))
                 .child(spacer())
                 .child(
-                    text(if ru { format!("проект {proj_name}") } else { format!("{proj_name} folder") })
+                    text(t!("rune.overview.folder", name = proj_name))
                         .font(TextStyle::new(11.5, 440.0).lh(16.0))
                         .color(p.faint),
                 ),
         );
 
     // 3. Context section
-    let pct_str = if ru {
-        format!("{pct:.1}%").replace('.', ",")
-    } else {
-        format!("{pct:.1}%")
-    };
-    let big_tokens = format_k(latest_tokens, ru);
-    let limit_str = format_k(limit_tokens, ru);
-    let limit_caption = if ru {
-        format!("{pct_str} из {limit_str} токенов")
-    } else {
-        format!("{pct_str} of {limit_str} tokens")
-    };
-    let compact_label = if ru { "Сжать сессию" } else { "Compact session" };
+    let pct_str = t!("rune.overview.percent", value = opencode_i18n::decimal(pct, 1));
+    let big_tokens = format_k(latest_tokens);
+    let limit_str = format_k(limit_tokens);
+    let limit_caption = t!("rune.overview.context.ofTokens", percent = pct_str, limit = limit_str);
+    let compact_label = t!("rune.overview.compact");
     let context_section = col()
         .key("overview-sec-context")
         .w_full()
@@ -319,7 +298,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
             row()
                 .w_full()
                 .center_y()
-                .child(text(if ru { "Контекст" } else { "Context" }).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
+                .child(text(t!("rune.overview.section.context")).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
                 .child(spacer())
                 .child(text(pct_str).font(TextStyle::new(12.0, 460.0).lh(16.0)).color(p.muted)),
         )
@@ -335,10 +314,10 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         .child(
             row()
                 .w_full()
-                .child(text(if ru { "ход 1" } else { "turn 1" }).font(TextStyle::new(11.0, 440.0)).color(p.faint))
+                .child(text(plural!("rune.overview.turns", 1)).font(TextStyle::new(11.0, 440.0)).color(p.faint))
                 .child(spacer())
                 .child(
-                    text(if ru { format!("ход {}", turns.max(1)) } else { format!("turn {}", turns.max(1)) })
+                    text(plural!("rune.overview.turns", turns.max(1)))
                         .font(TextStyle::new(11.0, 440.0))
                         .color(p.faint),
                 ),
@@ -388,7 +367,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
                 .w_full()
                 .center_y()
                 .gap(6.0)
-                .child(text(if ru { "Изменения" } else { "Changes" }).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
+                .child(text(t!("rune.overview.section.changes")).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
                 .child(spacer())
                 .children((file_count > 0).then(|| {
                     row()
@@ -397,7 +376,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
                         .child(text(format!("+{total_add}")).font(TextStyle::new(11.5, 500.0)).color(add_color))
                         .child(text(format!("-{total_del}")).font(TextStyle::new(11.5, 500.0)).color(del_color))
                         .child(
-                            text(if ru { format!("· {file_count} файлов") } else { format!("· {file_count} files") })
+                            text(plural!("rune.overview.files", file_count))
                                 .font(TextStyle::new(11.5, 440.0))
                                 .color(p.faint),
                         )
@@ -435,7 +414,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         if sr.meta.len() > 5 {
             let rem = sr.meta.len() - 5;
             changes_section = changes_section.child(
-                text(if ru { format!("Ещё файлов: {rem}") } else { format!("More files: {rem}") })
+                text(plural!("rune.overview.moreFiles", rem))
                     .font(TextStyle::new(11.5, 440.0))
                     .color(p.faint)
                     .mt(2.0),
@@ -443,18 +422,14 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         }
     } else {
         changes_section = changes_section.child(
-            text(if ru {
-                "Откройте ревью, чтобы посмотреть изменённые файлы"
-            } else {
-                "Open review to inspect changed files"
-            })
+            text(t!("rune.overview.changes.empty"))
             .font(TextStyle::new(12.0, 440.0).lh(16.0))
             .color(p.faint),
         );
     }
 
-    let review_btn_label = if ru { "Ревью изменений" } else { "Review changes" };
-    let term_btn_label = if ru { "Терминал" } else { "Terminal" };
+    let review_btn_label = t!("rune.overview.openReview");
+    let term_btn_label = t!("rune.overview.terminal");
     let primary_bg = if p.dark { hex("#e5e5e5", p.text) } else { p.text };
     let primary_fg = if p.dark { hex("#141414", p.bg_deep) } else { p.bg_deep };
     changes_section = changes_section.child(
@@ -505,19 +480,15 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
     );
 
     // 5. Pull request footer section
-    let pr_hint = if ru {
-        "Подключите Git или откройте настройки проекта для PR и интеграций."
-    } else {
-        "Open project settings to configure Git / GitHub integrations."
-    };
-    let settings_label = if ru { "Открыть настройки" } else { "Open settings" };
+    let pr_hint = t!("rune.overview.pr.hint");
+    let settings_label = t!("rune.overview.openSettings");
     let pr_section = col()
         .key("overview-sec-pr")
         .w_full()
         .px(16.0)
         .py(14.0)
         .gap(8.0)
-        .child(text("Pull request").font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
+        .child(text(t!("rune.overview.section.pullRequest")).font(TextStyle::new(12.0, 480.0).lh(16.0)).color(p.muted))
         .child(text(pr_hint).font(TextStyle::new(12.0, 440.0).lh(17.0)).color(p.faint).wrap())
         .child(
             row()

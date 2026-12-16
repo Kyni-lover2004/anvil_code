@@ -102,6 +102,11 @@ pub enum SettingsRequest {
         value: String,
         previous: String,
     },
+    SetServerFlag {
+        key: ServerKey,
+        flag: String,
+        value: bool,
+    },
     LoadGoUsage {
         key: ServerKey,
         active_dir: Option<String>,
@@ -235,6 +240,11 @@ pub enum SettingsReply {
     ServerShellSaved {
         key: ServerKey,
         previous: String,
+        failed: Option<WireError>,
+    },
+    ServerFlagSaved {
+        key: ServerKey,
+        flag: String,
         failed: Option<WireError>,
     },
     GoUsageLoaded {
@@ -441,6 +451,13 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
             let body = json!({ "shell": if value.is_empty() { Value::Null } else { Value::String(value) } });
             let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
             SettingsReply::ServerShellSaved { key, previous, failed }
+        }
+        SettingsRequest::SetServerFlag { key, flag, value } => {
+            let mut experimental = serde_json::Map::new();
+            experimental.insert(flag.clone(), Value::Bool(value));
+            let body = json!({ "experimental": Value::Object(experimental) });
+            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
+            SettingsReply::ServerFlagSaved { key, flag, failed }
         }
         SettingsRequest::LoadGoUsage { key, active_dir, generation } => {
             let path = format!("/api/experimental/usage/limits{}", location_query(active_dir.as_deref()));
@@ -649,6 +666,14 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
             } else {
                 host.on_server_shell_changed(&key);
+            }
+        }
+        SettingsReply::ServerFlagSaved { key, flag, failed } => {
+            if let Some(e) = failed {
+                tx.instant();
+                host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+            } else {
+                host.on_server_flag_changed(&key, &flag);
             }
         }
         SettingsReply::GoUsageLoaded { key, generation, go } => {

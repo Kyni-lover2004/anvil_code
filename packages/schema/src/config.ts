@@ -7,6 +7,7 @@ import { AbsolutePath, optional } from "./schema.js"
 import { ConfigAgent } from "./config/agent.js"
 import { ConfigMedia } from "./config/media.js"
 import { ConfigCompaction } from "./config/compaction.js"
+import { ConfigCostLimit } from "./config/cost-limit.js"
 import { ConfigCommand } from "./config/command.js"
 import { ConfigExperimental } from "./config/experimental.js"
 import { ConfigFormatter } from "./config/formatter.js"
@@ -72,6 +73,10 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   snapshots: Schema.Boolean.pipe(optional).annotate({
     description: "Enable snapshots used for undo and revert behavior",
   }),
+  cost_limit: ConfigCostLimit.Info.pipe(optional).annotate({
+    description:
+      "Local spend guard for model usage. The server stops an execution when its session's recorded cost reaches the configured limit.",
+  }),
   watcher: ConfigWatcher.Info.pipe(optional).annotate({
     description: "Filesystem watcher configuration",
   }),
@@ -133,8 +138,11 @@ export const Patch = Schema.Struct({
   shell: Schema.NullOr(Schema.String).pipe(optional),
   agents: Schema.Record(Schema.NonEmptyString, AgentPatch).pipe(optional),
   experimental: Schema.Struct({
+    artifacts: Schema.NullOr(Schema.Boolean).pipe(optional),
+    full_codemode: Schema.NullOr(Schema.Boolean).pipe(optional),
     mcp_apps: Schema.NullOr(Schema.Boolean).pipe(optional),
     env_secrets: Schema.NullOr(Schema.Boolean).pipe(optional),
+    sidebar_multi_select: Schema.NullOr(Schema.Boolean).pipe(optional),
   }).pipe(optional),
 }).annotate({ identifier: "Config.Patch" })
 export interface Patch extends Schema.Schema.Type<typeof Patch> {}

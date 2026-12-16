@@ -2465,7 +2465,12 @@ const EndpointWebsearchQuery = (raw: RawClient["server.websearch"]) => (input: W
   preserveEffect<WebsearchQueryOutput>()(
     raw["websearch.query"]({
       query: { location: input["location"] },
-      payload: { query: input["query"], providerID: input["providerID"] },
+      payload: {
+        query: input["query"],
+        providerID: input["providerID"],
+        allowedDomains: input["allowedDomains"],
+        blockedDomains: input["blockedDomains"],
+      },
     }).pipe(Effect.mapError(mapClientError)),
   )
 

@@ -1,9 +1,9 @@
 import { expect } from "bun:test"
-import { Effect, Exit, Fiber, Queue } from "effect"
+import { Effect, Exit, Fiber, Layer, Option, Queue, Scope } from "effect"
 import { Socket } from "effect/socket"
 import { TestClock } from "effect/testing"
 import { it } from "../../core/test/lib/effect"
-import { type Outbound, runPtySocket } from "../src/handlers/pty-socket"
+import { type Outbound, runPtySocket, ShutdownSockets, shutdownLayer } from "../src/handlers/pty-socket"
 
 const connection = Effect.gen(function* () {
   const inbound = yield* Queue.unbounded<string | Uint8Array, Socket.SocketError>()
@@ -126,5 +126,35 @@ it.effect("writes the keepalive frame only while no other output was written for
     expect(written).toEqual(["keepalive", "output", "keepalive"])
 
     yield* Fiber.interrupt(fiber)
+  }),
+)
+
+it.effect("closes tracked sockets with 1012 when the server shuts down", () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.make()
+    const holdScope = yield* Scope.make()
+    const services = yield* Layer.buildWithScope(shutdownLayer, scope)
+    const outbox = yield* Queue.unbounded<Outbound>()
+    yield* Effect.gen(function* () {
+      const sockets = yield* ShutdownSockets
+      yield* sockets.hold(outbox)
+    }).pipe(Effect.provide(services), Effect.provideService(Scope.Scope, holdScope))
+    expect(yield* Queue.poll(outbox)).toEqual(Option.none())
+    yield* Scope.close(scope, Exit.void)
+    expect(yield* Queue.take(outbox)).toEqual(new Socket.CloseEvent(1012, "server stopping"))
+  }),
+)
+
+it.effect("stops tracking a socket once its own scope closes", () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.make()
+    const services = yield* Layer.buildWithScope(shutdownLayer, scope)
+    const outbox = yield* Queue.unbounded<Outbound>()
+    yield* Effect.gen(function* () {
+      const sockets = yield* ShutdownSockets
+      yield* Effect.scoped(sockets.hold(outbox))
+    }).pipe(Effect.provide(services))
+    yield* Scope.close(scope, Exit.void)
+    expect(yield* Queue.poll(outbox)).toEqual(Option.none())
   }),
 )

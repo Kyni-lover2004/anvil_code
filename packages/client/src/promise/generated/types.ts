@@ -2935,6 +2935,7 @@ export type ConfigEntry =
           }
         }
         snapshots?: boolean
+        cost_limit?: { session_usd?: number }
         watcher?: { ignore?: Array<string> }
         formatter?:
           | boolean
@@ -5803,6 +5804,8 @@ export type WebsearchQueryInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly query: string
   readonly providerID?: string | undefined
+  readonly allowedDomains?: ReadonlyArray<string> | undefined
+  readonly blockedDomains?: ReadonlyArray<string> | undefined
 }
 
 export type WebsearchQueryOutput = {
@@ -5829,7 +5832,15 @@ export type ConfigShellsOutput = Array<ConfigShellOption>
 export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null } } | undefined
-  readonly experimental?: { readonly mcp_apps?: boolean | null; readonly env_secrets?: boolean | null } | undefined
+  readonly experimental?:
+    | {
+        readonly artifacts?: boolean | null
+        readonly full_codemode?: boolean | null
+        readonly mcp_apps?: boolean | null
+        readonly env_secrets?: boolean | null
+        readonly sidebar_multi_select?: boolean | null
+      }
+    | undefined
 }
 
 export type ExperimentalConfigUpdateOutput = void

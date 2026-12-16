@@ -43,10 +43,25 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn can_write(&self) -> bool {
         false
     }
-    /// State of the `env_secrets` server flag for `server`: `None` while loading, `Some(true)`
-    /// when enabled, `Some(false)` when disabled/unsupported (`opencode#68325`).
-    fn env_secrets_flag(&self, _server: &ServerKey) -> Option<bool> {
+    /// State of a server UI feature flag for `server`: `None` while loading, `Some(true)`
+    /// when enabled, `Some(false)` when disabled/unsupported.
+    fn server_flag(&self, _server: &ServerKey, _name: &str) -> Option<bool> {
         None
+    }
+    /// State of the `env_secrets` server flag for `server` (`opencode#68325`).
+    fn env_secrets_flag(&self, server: &ServerKey) -> Option<bool> {
+        self.server_flag(server, "env_secrets")
+    }
+    /// Writes one server feature flag through the global config patch endpoint.
+    fn set_server_flag(&mut self, server: &ServerKey, name: &'static str, on: bool) {
+        self.spawn_job(SettingsJob::ForServer {
+            server: server.clone(),
+            request: crate::jobs::SettingsRequest::SetServerFlag {
+                key: server.clone(),
+                flag: name.to_owned(),
+                value: on,
+            },
+        });
     }
     /// The folder the window's server was started in (`GET /api/location`), once it's known.
     fn server_directory(&self) -> Option<&str> {
@@ -428,6 +443,8 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     /// Invoked after `SetServerShell` saves a server's terminal shell preference so cached shell
     /// detection in other surfaces can invalidate.
     fn on_server_shell_changed(&mut self, _key: &ServerKey) {}
+    /// Invoked after a settings switch saves a server feature flag.
+    fn on_server_flag_changed(&mut self, _key: &ServerKey, _flag: &str) {}
 
     // ── Shell navigation, focus, toasts, jobs & overlays ──────────────────────────────────────
 

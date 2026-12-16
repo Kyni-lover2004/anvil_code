@@ -14,7 +14,7 @@ import { ServerAuth } from "../auth"
 import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { authorizedRequest } from "../middleware/authorization"
 import { locationErrors, requestRef, response } from "../location"
-import { holdLocation, type Outbound, runPtySocket } from "./pty-socket"
+import { holdLocation, type Outbound, runPtySocket, ShutdownSockets } from "./pty-socket"
 import { missingSession } from "./session-error"
 
 const notFound = <A, R>(effect: Effect.Effect<A, Mcp.NotFoundError, R>) =>
@@ -27,6 +27,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
     const locations = yield* LocationServiceMap.Service
     const cors = yield* CorsConfig
     const tickets = yield* PtyTicket.Service
+    const shutdown = yield* ShutdownSockets
     const auth = yield* ServerAuth.Config
 
     return handlers
@@ -161,6 +162,7 @@ export const McpHandler = HttpApiBuilder.group(Api, "server.mcp", (handlers) =>
             const socket = yield* Effect.orDie(ctx.request.upgrade)
             const outbox = yield* Queue.unbounded<Outbound>()
             yield* holdLocation(outbox)
+            yield* shutdown.hold(outbox)
             const state = { attached: false, disconnected: false }
             const transport = McpSocketClient.make({
               send: (text) => Queue.offerUnsafe(outbox, text),

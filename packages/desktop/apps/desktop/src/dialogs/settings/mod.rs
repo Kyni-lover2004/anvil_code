@@ -184,8 +184,12 @@ impl SettingsHost for App {
         crate::start_location::server_directory(self)
     }
 
-    fn env_secrets_flag(&self, server: &ServerKey) -> Option<bool> {
-        crate::session::meta::flags::server_flag_state(self, server, "env_secrets")
+    fn server_flag(&self, server: &ServerKey, name: &str) -> Option<bool> {
+        crate::session::meta::flags::server_flag_state(self, server, name)
+    }
+
+    fn on_server_flag_changed(&mut self, key: &ServerKey, _flag: &str) {
+        crate::session::meta::flags::config_changed(self, key);
     }
 
     fn narrow_sm(&self) -> bool {

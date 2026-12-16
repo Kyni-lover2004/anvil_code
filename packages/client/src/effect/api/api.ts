@@ -3282,6 +3282,8 @@ export type WebsearchQueryInput = {
   readonly location?: { readonly directory?: string | undefined } | undefined
   readonly query: string
   readonly providerID?: WebSearch.ID | undefined
+  readonly allowedDomains?: ReadonlyArray<string> | undefined
+  readonly blockedDomains?: ReadonlyArray<string> | undefined
 }
 export type WebsearchQueryOutput = { readonly location: Location.PublicRef; readonly data: WebSearch.Response }
 export type WebsearchQueryOperation<E = never> = (input: WebsearchQueryInput) => Effect.Effect<WebsearchQueryOutput, E>
@@ -3342,7 +3344,13 @@ export type ExperimentalConfigUpdateInput = {
   readonly shell?: string | null | undefined
   readonly agents?: { readonly [x: string]: { readonly model?: string | null | undefined } } | undefined
   readonly experimental?:
-    | { readonly mcp_apps?: boolean | null | undefined; readonly env_secrets?: boolean | null | undefined }
+    | {
+        readonly artifacts?: boolean | null | undefined
+        readonly full_codemode?: boolean | null | undefined
+        readonly mcp_apps?: boolean | null | undefined
+        readonly env_secrets?: boolean | null | undefined
+        readonly sidebar_multi_select?: boolean | null | undefined
+      }
     | undefined
 }
 export type ExperimentalConfigUpdateOutput = void

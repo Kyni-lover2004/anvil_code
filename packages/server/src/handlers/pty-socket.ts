@@ -1,5 +1,6 @@
 import { LocationLifecycle } from "@opencode/core/location-lifecycle"
-import { Duration, Effect, Option, Queue } from "effect"
+import { makeGlobalNode } from "@opencode/util/effect/app-node"
+import { Context, Duration, Effect, Layer, Option, Queue, type Scope } from "effect"
 import { Socket } from "effect/socket"
 
 export type Outbound = string | Uint8Array | Socket.CloseEvent
@@ -57,3 +58,46 @@ export const holdLocation = Effect.fnUntraced(function* (outbox: Queue.Enqueue<O
     Effect.forkChild,
   )
 })
+
+/**
+ * Tracks open WebSocket outboxes for the new PTY and MCP client routes so a server stop closes them
+ * with 1012 ("server stopping") before the process tears connections down. Clients reconnect to the
+ * replacement server; location-only shutdowns are already handled by `holdLocation`.
+ */
+export interface ShutdownSocketsInterface {
+  readonly hold: (outbox: Queue.Enqueue<Outbound>) => Effect.Effect<void, never, Scope.Scope>
+}
+
+export class ShutdownSockets extends Context.Service<ShutdownSockets, ShutdownSocketsInterface>()(
+  "@opencode/PtyShutdownSockets",
+) {}
+
+export const shutdownLayer = Layer.effect(
+  ShutdownSockets,
+  Effect.gen(function* () {
+    const sockets = new Set<Queue.Enqueue<Outbound>>()
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const outbox of sockets) Queue.offerUnsafe(outbox, new Socket.CloseEvent(1012, "server stopping"))
+        sockets.clear()
+      }),
+    )
+    return ShutdownSockets.of({
+      hold: (outbox) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            sockets.add(outbox)
+          }),
+          () =>
+            Effect.sync(() => {
+              sockets.delete(outbox)
+            }),
+        ).pipe(Effect.asVoid),
+    })
+  }),
+)
+
+export const shutdownNode = makeGlobalNode({ service: ShutdownSockets, layer: shutdownLayer, deps: [] })
+
+
+

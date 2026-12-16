@@ -23,14 +23,13 @@ pub use super::location_card::Location;
 /// The trigger: the 16 pt project avatar, the project's name, and for a session in one of the
 /// project's worktrees a slash, the worktree glyph and its name, muted until hovered or open.
 /// `collapse` is the header's fit: 1 hides the worktree's name, 2 the project's too.
-pub fn trigger(s: &App, p: &Pal, project: Option<&opencode_kit::model::Project>, name: &str, worktree: Option<&str>, collapse: u8, launch: bool) -> El {
+pub fn trigger(s: &App, p: &Pal, _project: Option<&opencode_kit::model::Project>, name: &str, worktree: Option<&str>, collapse: u8, launch: bool) -> El {
     let open = s.popup.open_at(TRIGGER);
     let ink = if open { p.text } else { p.muted };
     let label = match worktree {
         Some(w) => [name, " / ", w].concat(),
         None => name.to_owned(),
     };
-    let _ = project;
     let folder_ink = opencode_ui::anvil_colors::folder_ink(p);
     let mut t = row()
         .key(TRIGGER)

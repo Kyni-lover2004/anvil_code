@@ -450,7 +450,6 @@ fn header_actions_ctx(s: &App, reserve_side: bool, inset_end: f32, has_status: b
 
 /// Alow-style compact segmented top-right pill capsule (`Overview`, `Changes`, `Preview`, `Terminal`).
 fn panel_pills(s: &App, p: &Pal) -> El {
-    let ru = opencode_i18n::locale().id().starts_with("ru");
     let overview_on = s.side_open() && (super::overview::is_forced(s) || s.resolve_side_region().is_none());
     let review_on = s.side_open() && !overview_on && s.is_review_active();
     let browser_on = s.active_browser_tab_id().is_some();
@@ -476,7 +475,7 @@ fn panel_pills(s: &App, p: &Pal) -> El {
         b
     };
 
-    let overview_label = if ru { "Обзор" } else { "Overview" };
+    let overview_label = t!("rune.header.overview");
     row()
         .key("header-alow-pills")
         .h(28.0)

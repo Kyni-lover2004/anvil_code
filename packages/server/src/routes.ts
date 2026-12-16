@@ -67,6 +67,7 @@ import { authorizationLayer } from "./middleware/authorization"
 import { schemaErrorLayer } from "./middleware/schema-error"
 import { defectResponseLayer } from "./middleware/defect-response"
 import { ServerPairing } from "./pairing"
+import { shutdownNode as PtyShutdownSockets } from "./handlers/pty-socket"
 import { RemoteAccess } from "./remote-access"
 import { layer } from "./location"
 import { formLocationLayer } from "./middleware/form-location"
@@ -110,6 +111,7 @@ const applicationServiceNodes = [
   EnvSecret.node,
   WellKnown.node,
   ServerPairing.node,
+  PtyShutdownSockets,
   SpaceStore.node,
   LocationServiceMap.node,
   LocationActivity.node,

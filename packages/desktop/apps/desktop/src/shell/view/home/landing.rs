@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use opencode_i18n::t;
 use opencode_kit::model::{self, project_git};
 use rune::{Color, Shape, canvas};
 
@@ -55,8 +56,7 @@ pub(crate) fn dot_backdrop(p: &Pal) -> El {
 }
 
 /// Top project header row (`📁 <project>` + Settings gear).
-pub(crate) fn project_header(s: &App, p: &Pal, name: &str) -> El {
-    let _ = s;
+pub(crate) fn project_header(_s: &App, p: &Pal, name: &str) -> El {
     let folder_ink = opencode_ui::anvil_colors::folder_ink(p);
     let badge_bg = if p.dark { folder_ink.mix(p.bg_base, 0.88) } else { p.hover };
     let badge_border = if p.dark { folder_ink.mix(p.bg_base, 0.78) } else { p.border };
@@ -125,17 +125,14 @@ pub(crate) fn project_header(s: &App, p: &Pal, name: &str) -> El {
 
 fn short_age(ms_delta: i64) -> String {
     let mins = (ms_delta / 60_000).max(0);
-    let ru = opencode_i18n::locale().id().starts_with("ru");
     if mins < 1 {
-        if ru { "сейчас".to_owned() } else { "now".to_owned() }
+        t!("rune.landing.age.now").to_owned()
     } else if mins < 60 {
-        if ru { format!("{mins} мин") } else { format!("{mins}m") }
+        t!("rune.landing.age.minutes", count = mins)
     } else if mins < 1440 {
-        let h = mins / 60;
-        if ru { format!("{h} ч") } else { format!("{h}h") }
+        t!("rune.landing.age.hours", count = mins / 60)
     } else {
-        let d = mins / 1440;
-        if ru { format!("{d} д") } else { format!("{d}d") }
+        t!("rune.landing.age.days", count = mins / 1440)
     }
 }
 
@@ -168,7 +165,6 @@ fn find_instructions_file(dir: &str) -> Option<(&'static str, String)> {
 
 /// Two-column Alow dashboard below the landing composer (`Tasks` on left, info cards on right).
 pub(crate) fn dashboard(s: &App, p: &Pal, project: Option<&model::Project>, dir: &str, name: &str) -> El {
-    let ru = opencode_i18n::locale().id().starts_with("ru");
     let bg = card_bg(p);
     let now_ms = *s.now_ms;
     let groups = s.home_groups(project);
@@ -180,8 +176,8 @@ pub(crate) fn dashboard(s: &App, p: &Pal, project: Option<&model::Project>, dir:
         .collect();
     recent.sort_by_key(|ses| std::cmp::Reverse(s.recent_page.active_ms(ses)));
 
-    let tasks_title = if ru { "Задачи" } else { "Tasks" };
-    let recent_sub = if ru { "Недавние" } else { "Recent" };
+    let tasks_title = t!("rune.landing.tasks");
+    let recent_sub = t!("rune.landing.recent");
 
     let mut tasks_col = col()
         .key("alow-landing-tasks")
@@ -252,21 +248,15 @@ pub(crate) fn dashboard(s: &App, p: &Pal, project: Option<&model::Project>, dir:
 
     // Right column: Instructions, Folders, and Workspace path cards.
     let instr = find_instructions_file(dir);
-    let instr_title = if ru { "Инструкции" } else { "Instructions" };
+    let instr_title = t!("rune.landing.instructions");
     let instr_action = if instr.is_some() {
-        if ru { "Открыть →" } else { "Open →" }
-    } else if ru {
-        "Настройки →"
+        t!("rune.landing.instructions.open")
     } else {
-        "Configure →"
+        t!("rune.landing.instructions.configure")
     };
     let instr_desc = match &instr {
-        Some((file, _)) => {
-            if ru { format!("Используется {file}") } else { format!("Using {file}") }
-        }
-        None => {
-            if ru { "Своих инструкций у проекта нет".to_owned() } else { "No project instructions yet".to_owned() }
-        }
+        Some((file, _)) => t!("rune.landing.instructions.using", file = file),
+        None => t!("rune.landing.instructions.none").to_owned(),
     };
     let instr_path = instr.map(|(_, path)| path);
     let srv_for_settings = crate::servers::runtime::active(s).clone();
@@ -306,9 +296,9 @@ pub(crate) fn dashboard(s: &App, p: &Pal, project: Option<&model::Project>, dir:
         .child(text(instr_desc).font(TextStyle::new(12.0, 440.0).lh(16.0)).color(p.muted).single_line());
 
     let branch = (!dir.is_empty()).then(|| s.sidebar_inbox.branches.get(crate::servers::runtime::active(s), dir)).flatten();
-    let branch_text = branch.unwrap_or_else(|| if ru { "главная" } else { "local" }).to_owned();
-    let folders_title = if ru { "Папки" } else { "Folders" };
-    let folders_action = if ru { "Ветка →" } else { "Workspace →" };
+    let branch_text = branch.unwrap_or(t!("rune.landing.branch.local")).to_owned();
+    let folders_title = t!("rune.landing.folders");
+    let folders_action = t!("rune.landing.folders.workspace");
     let proj_for_wt = project.filter(|pr| project_git(&pr.id)).map(|pr| pr.id.clone());
     let folders_card = col()
         .key("alow-card-folders")
@@ -426,15 +416,10 @@ pub(crate) fn dashboard(s: &App, p: &Pal, project: Option<&model::Project>, dir:
 /// Interactive Alow landing view rendered on `Route::Home` when a project is available.
 pub(crate) fn home_page(s: &App, p: &Pal) -> Option<El> {
     let proj = s.home_selected().or_else(|| s.used_projects().first().copied())?;
-    let ru = opencode_i18n::locale().id().starts_with("ru");
     let bg = card_bg(p);
     let dir = proj.directory.clone();
     let name = proj.name.clone();
-    let placeholder = if ru {
-        format!("Новая задача в проекте «{name}»")
-    } else {
-        format!("New task in project «{name}»")
-    };
+    let placeholder = t!("rune.landing.composer.newTask", name = name);
 
     let launch_dir = dir.clone();
     let composer_card = col()

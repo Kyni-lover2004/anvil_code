@@ -31,11 +31,12 @@ import { makePersistentPtyHandoff } from "./persistent-pty-handoff"
 import { makeMediaGet } from "./media"
 import { makePush } from "./push"
 import { makeSpace } from "./space"
-import { type Outbound, runPtySocket } from "./pty-socket"
+import { type Outbound, runPtySocket, ShutdownSockets } from "./pty-socket"
 
 export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experimental", (handlers) =>
   Effect.gen(function* () {
     const tickets = yield* PtyTicket.Service
+    const shutdown = yield* ShutdownSockets
     const cors = yield* CorsConfig
     const auth = yield* ServerAuth.Config
     const pty = yield* PersistentPty.Service
@@ -221,6 +222,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
 
           const socket = yield* Effect.orDie(ctx.request.upgrade)
           const outbox = yield* Queue.unbounded<Outbound>()
+          yield* shutdown.hold(outbox)
           let attachment: PersistentPty.Attachment | undefined
           // Bun's native ws upgrade must start before asynchronous daemon I/O.
           const onOpen = Effect.gen(function* () {

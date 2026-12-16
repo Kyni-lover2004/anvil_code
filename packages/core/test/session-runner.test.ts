@@ -59,6 +59,7 @@ import { Agent } from "@opencode/core/agent"
 import { Config } from "@opencode/core/config"
 import { Document, Info } from "@opencode/schema/config"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
+import { ConfigCostLimit } from "@opencode/schema/config/cost-limit"
 import { ConfigExperimental } from "@opencode/schema/config/experimental"
 import { Tool } from "@opencode/core/tool"
 import type { Info as ToolInfo } from "@opencode/schema/tool"
@@ -251,6 +252,7 @@ const makeRunnerState = (compaction?: SessionRunnerModel.Resolved["compaction"])
     credentialID: undefined as Credential.ID | undefined,
     compaction,
     experimental: undefined as ConfigExperimental.Info | undefined,
+    costLimit: undefined as number | undefined,
     modelResolveHook: resolvesModel,
     systemBaseline: "Initial context",
     systemRemoved: false,
@@ -460,6 +462,9 @@ const layer = Layer.unwrap(
                 keep: new ConfigCompaction.Keep({ tokens: 1_000 }),
               }),
               ...(state.experimental === undefined ? {} : { experimental: state.experimental }),
+              ...(state.costLimit === undefined
+                ? {}
+                : { cost_limit: new ConfigCostLimit.Info({ session_usd: state.costLimit }) }),
             }),
           }),
         ]),
@@ -8688,6 +8693,40 @@ describe("SessionRunnerLLM", () => {
     expect(defect).toBeInstanceOf(Error)
     if (!(defect instanceof Error)) return
     expect(defect.message).toBe("Tool input delta before start: call-1")
+  })
+
+  scenario("stops before the next model step once session cost reaches cost_limit.session_usd", function* (s) {
+    s.costLimit = 1
+    yield* s.db
+      .update(SessionTable)
+      .set({ cost: 0.5 })
+      .where(eq(SessionTable.id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+    yield* s.llm.push(TestLLM.text("Below limit", "text-below-limit"))
+
+    yield* s.runPrompt("First")
+    expect(s.requests).toHaveLength(1)
+
+    yield* s.db
+      .update(SessionTable)
+      .set({ cost: 1 })
+      .where(eq(SessionTable.id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+    yield* s.llm.push(TestLLM.text("Must not run", "text-over-limit"))
+
+    yield* s.admit("Second")
+    const failure = yield* s.resume.pipe(Effect.flip)
+    expect(failure).toBeInstanceOf(StepFailedError)
+    expect(failure.message).toContain("Session cost limit reached: spent $1.0000 of the $1.00")
+    expect(s.requests).toHaveLength(1)
+
+    // The admitted prompt stays pending until the operator raises or removes the limit.
+    s.costLimit = 2
+    yield* s.llm.push(TestLLM.text("Now allowed", "text-allowed"))
+    yield* s.resume
+    expect(s.requests).toHaveLength(2)
   })
 
   scenario("replays provider-executed Responses hosted tool items verbatim on follow-up turns", function* (s) {

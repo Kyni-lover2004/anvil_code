@@ -5,6 +5,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { Cause, Effect, Exit, FiberMap, Layer } from "effect"
 import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
+import { Config } from "../../config.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
 import { ServerHandoff } from "../../codemode/handoff-signal.js"
 import { Environment } from "../../environment/index.js"
@@ -26,7 +27,7 @@ import { SessionModelTransport } from "../model-transport.js"
 import { SessionMessage } from "../message.js"
 import { SessionSchema } from "../schema.js"
 import { SessionStore } from "../store.js"
-import { SessionMessageTable } from "../sql.js"
+import { SessionMessageTable, SessionTable } from "../sql.js"
 import { SessionTitle } from "../title.js"
 import { MediaLimit } from "../media-limit.js"
 import { ThinkingSignature } from "../thinking-signature.js"
@@ -57,6 +58,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const bus = yield* Bus.Service
+    const config = yield* Config.Service
     const flags = yield* Flag.Service
     const lifecycle = yield* LocationLifecycle.Service
     const store = yield* SessionStore.Service
@@ -250,11 +252,36 @@ const layer = Layer.effect(
         const next = yield* advanceToStep()
         if (next._tag !== "Ready") return next
         hooked = false
+        const budget = yield* exhaustedBudget(next.context.session.id)
+        if (budget)
+          return yield* new StepFailedError({
+            error: {
+              type: "cost-limit",
+              message:
+                `Session cost limit reached: spent $${budget.cost.toFixed(4)} of the $${budget.limit.toFixed(2)} ` +
+                "cost_limit.session_usd limit. Raise or remove the limit to continue.",
+            },
+          })
         const continuing = yield* runStep(next.context, step, input.interruption, input.stopReason)
         step++
         at = continuing ? { _tag: "Continue", step } : { _tag: "BetweenTurns" }
         entering = false
       }
+    })
+
+    // Local spend guard: `cost_limit.session_usd` stops the drain before the next model step once the
+    // session's recorded cost reaches the limit. Recorded cost follows durable Step.Ended / usage events.
+    const exhaustedBudget = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
+      const limit = Config.latest(yield* config.entries(), "cost_limit")?.session_usd
+      if (limit === undefined) return undefined
+      const row = yield* db
+        .select({ cost: SessionTable.cost })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+      if (!row || row.cost < limit) return undefined
+      return { cost: row.cost, limit }
     })
 
     // Hook output is context, not input: written straight to history, so it never wakes the session or counts as a prompt.
@@ -585,6 +612,7 @@ export const node = makeLocationNode({
   layer,
   deps: [
     Bus.node,
+    Config.node,
     Environment.node,
     Flag.node,
     LocationLifecycle.node,
