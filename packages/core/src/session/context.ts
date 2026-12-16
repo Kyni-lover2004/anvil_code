@@ -5,6 +5,7 @@ import { Permission } from "../permission.js"
 import { Context, Effect, Layer } from "effect"
 import { Agent } from "../agent.js"
 import type { SessionRequestKind } from "@opencode/plugin/effect/session"
+import type { ConfigRouting } from "@opencode/schema/config/routing"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeApi } from "../codemode/api.js"
 import { CodeModeInstructions } from "../codemode/instructions.js"
@@ -41,6 +42,7 @@ import { SessionHistory } from "./history.js"
 import { InstructionEntry } from "./instruction-entry.js"
 import { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
+import { ModelRouting } from "../model-routing.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionStore } from "./store.js"
@@ -86,7 +88,7 @@ export interface Interface {
   readonly attachmentPaths: (messages: ReadonlyArray<SessionMessage.Info>) => Effect.Effect<AttachmentPaths | undefined>
   readonly resolveModel: (
     session: SessionSchema.Info,
-    request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID },
+    request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID; readonly role?: ConfigRouting.Role },
   ) => Effect.Effect<SessionRunnerModel.Resolved, SessionRunnerModel.Error>
   /** Selects auxiliary title capabilities without instruction or tool preflight. */
   readonly selectTitle: (session: SessionSchema.Info) => Effect.Effect<
@@ -123,6 +125,7 @@ const layer = Layer.effect(
     const mcpInstructions = yield* McpInstructions.Service
     const mcpTools = yield* McpTool.Service
     const models = yield* SessionRunnerModel.Service
+    const routing = yield* ModelRouting.Service
     const request = yield* SessionModelRequest.Service
     const envSecretInstructions = yield* EnvSecretInstructions.Service
     const referenceInstructions = yield* ReferenceInstructions.Service
@@ -135,10 +138,30 @@ const layer = Layer.effect(
     const websearch = yield* WebSearch.Service
     const signatures = yield* ThinkingSignature.Service
 
-    const resolveModel = (
+    const resolveModel = Effect.fn("SessionContext.resolveModel")(function* (
       session: SessionSchema.Info,
-      request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID },
-    ) => models.resolve(session, model.available, request).pipe(Effect.map(signatures.apply))
+      request: { readonly kind: SessionRequestKind; readonly agent: Agent.ID; readonly role?: ConfigRouting.Role },
+    ) {
+      const plan = yield* routing.route({ session, request })
+      const target = plan?.target
+      const resolved = yield* models.resolve(
+        target === undefined ? session : { ...session, model: target.ref },
+        model.available,
+        { kind: request.kind, agent: request.agent },
+      )
+      const signed = signatures.apply(resolved)
+      if (plan === undefined) return signed
+      const reason = target?.reason ?? plan.reason
+      const info: ModelRouting.RoutingInfo = {
+        role: plan.role,
+        source: target?.source ?? "fallback",
+        model: signed.ref,
+        attempt: target?.attempt ?? 0,
+        maxAttempts: plan.maxAttempts,
+        ...(reason === undefined ? {} : { reason }),
+      }
+      return { ...signed, routing: info }
+    })
 
     const selectTitle = Effect.fn("SessionContext.selectTitle")(function* (session: SessionSchema.Info) {
       const agent = yield* agents.get(Agent.ID.make("title"))
@@ -341,6 +364,7 @@ export const node = makeLocationNode({
     McpTool.node,
     EnvSecretInstructions.node,
     ReferenceInstructions.node,
+    ModelRouting.node,
     SessionCwdInstructions.node,
     SessionRunnerModel.node,
     SessionModelRequest.node,

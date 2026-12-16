@@ -1,6 +1,7 @@
 import type { ExperimentalSessionApi, SessionApi } from "@opencode/client/effect/api"
 import type { GenerationOptionsFields, SystemPart } from "@opencode/ai/effect"
 import type { Agent } from "@opencode/schema/agent"
+import type { ConfigRouting } from "@opencode/schema/config/routing"
 import type { Model } from "@opencode/schema/model"
 import type { PromptInput } from "@opencode/schema/prompt-input"
 import type { Session } from "@opencode/schema/session"
@@ -239,7 +240,7 @@ export interface SessionHooks {
   readonly "experimental.idle": SessionIdle
 }
 
-export type SessionDomain = Pick<
+type SessionDomainBase = Pick<
   SessionApi<unknown>,
   | "list"
   | "create"
@@ -257,7 +258,13 @@ export type SessionDomain = Pick<
   | "move"
   | "context"
   | "form"
-> &
+>
+
+export type SessionDomain = Omit<SessionDomainBase, "generate"> & {
+  readonly generate: (
+    input: Parameters<SessionApi<unknown>["generate"]>[0] & { readonly role?: ConfigRouting.Role },
+  ) => ReturnType<SessionApi<unknown>["generate"]>
+} &
   Pick<ExperimentalSessionApi<unknown>, "wait" | "instructions"> & {
     readonly hook: ModelHooks<SessionHooks>
   }

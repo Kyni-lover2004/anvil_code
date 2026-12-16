@@ -2,7 +2,8 @@ export * as SessionGenerate from "./generate.js"
 
 import type { FileSystem } from "../filesystem.js"
 import { AI, AIError, Message, SystemPart } from "@opencode/ai/effect"
-import { Effect, type JsonSchema } from "effect"
+import { Effect, Option, type JsonSchema } from "effect"
+import type { ConfigRouting } from "@opencode/schema/config/routing"
 import { Agent } from "../agent.js"
 import { Bus } from "../bus.js"
 import { Database } from "../database/database.js"
@@ -15,6 +16,7 @@ import type { AgentNotFoundError } from "./error.js"
 import { SessionHistory } from "./history.js"
 import { SessionModelRequest } from "./model-request.js"
 import { ModelRetry } from "../model-retry.js"
+import { ModelRouting } from "../model-routing.js"
 import type { Model } from "../model.js"
 import { Tool } from "@opencode/schema/tool"
 import type { Snapshot } from "../tool.js"
@@ -46,6 +48,8 @@ export interface Input {
   readonly system?: string
   /** Serve this request with another model than the Session's. */
   readonly model?: Model.Ref
+  /** Model routing role for this request; inferred from the agent when omitted. */
+  readonly role?: ConfigRouting.Role
   /** A JSON Schema with an object root. The model must answer by calling {@link OUTPUT_TOOL} with matching arguments. */
   readonly output?: JsonSchema.JsonSchema
 }
@@ -59,8 +63,10 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
   const database = yield* Database.Service
   const llm = yield* AI.Service
   const bus = yield* Bus.Service
+  const routing = yield* Effect.serviceOption(ModelRouting.Service)
+  const trackedRole = input.role ?? "worker"
 
-  return yield* Effect.gen(function* () {
+  const run = Effect.gen(function* () {
     yield* Plugin.awaitActivation
     const context = yield* SessionContext.Service
     // Without history, skip context.select() (MCP flush, tool snapshot, and instruction loading) so parallel llm() calls
@@ -70,7 +76,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
           const agent = input.session.agent ?? Agent.defaultID
           const model = yield* context.resolveModel(
             input.model === undefined ? input.session : { ...input.session, model: input.model },
-            { kind: "generate", agent },
+            { kind: "generate", agent, ...(input.role === undefined ? {} : { role: input.role }) },
           )
           const req = yield* context.request.generate({
             session: input.session,
@@ -87,7 +93,7 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
           const selection = yield* context.select(input.session.id)
           const model = yield* context.resolveModel(
             input.model === undefined ? selection.session : { ...selection.session, model: input.model },
-            { kind: "generate", agent: selection.agent.id },
+            { kind: "generate", agent: selection.agent.id, ...(input.role === undefined ? {} : { role: input.role }) },
           )
           const history = yield* SessionHistory.preview(
             database.db,
@@ -153,6 +159,12 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
         : Message.toolCalls(response.message).find((item) => item.name === OUTPUT_TOOL)
     return { text: Message.text(response.message), ...(call === undefined ? {} : { output: call.input }), ...usage }
   }).pipe(instances.provide(input.session))
+  const track = (update: (service: ModelRouting.Interface) => Effect.Effect<void>) =>
+    Option.match(routing, { onNone: () => Effect.void, onSome: update })
+  return yield* run.pipe(
+    Effect.tap(() => track((service) => service.recordSuccess(input.session.id, trackedRole))),
+    Effect.tapError(() => track((service) => service.recordFailure(input.session.id, trackedRole))),
+  )
 })
 
 const isToolChoiceRejected = (error: unknown): error is AIError => {
