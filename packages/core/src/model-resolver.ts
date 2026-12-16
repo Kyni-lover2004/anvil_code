@@ -25,6 +25,7 @@ import { Npm } from "@opencode/util/npm"
 import { isRecord } from "@opencode/util/record"
 import { Provider } from "./provider.js"
 import { ProviderPackages } from "./provider-packages.js"
+import type { RoutingInfo } from "./model-routing.js"
 
 export class VariantUnavailableError extends Schema.TaggedError<VariantUnavailableError>()(
   "SessionRunnerModel.VariantUnavailableError",
@@ -144,6 +145,8 @@ export interface Resolved {
   readonly chunkTimeout?: number | false
   /** An AI SDK provider's own `fetch`, which each request on the model sends through as its `http.fetch`. */
   readonly fetch?: typeof globalThis.fetch
+  /** Resolved role routing decision, when the configuration enables role routing. */
+  readonly routing?: RoutingInfo
 }
 
 export type MediaError =

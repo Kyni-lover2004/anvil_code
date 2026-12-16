@@ -121,7 +121,7 @@ export const Plugin = define({
         wait:
           shells.length === 0 ? "" : '{"verdict":"wait","reason":"<the running shell whose result the goal needs>"}\n',
       })
-      const attempt = ctx.session.generate({ sessionID, prompt }).pipe(
+      const attempt = ctx.session.generate({ sessionID, prompt, role: "critic" }).pipe(
         Effect.map((result) => {
           const verdict = parseVerdict(result.text)
           // "wait" is only offered while a shell runs; without one, nothing would wake the Session to judge again.

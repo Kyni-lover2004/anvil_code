@@ -519,6 +519,7 @@ export const Plugin = {
       const request = {
         sessionID: execution.sessionID,
         history: false,
+        role: "advisor" as const,
         ...(input.system === undefined ? {} : { system: input.system }),
         ...(model === undefined ? {} : { model }),
       }
