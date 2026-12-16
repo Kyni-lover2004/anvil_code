@@ -2,6 +2,8 @@
 
 Concise, high-signal guide for working in **Anvil Code** (`packages/desktop` native Rust/Rune client + OpenCode TS/Bun monorepo).
 
+- **Service & sidecar changes:** read [`SERVICE_GUIDE.md`](SERVICE_GUIDE.md) first (`OPENCODE_CHANNEL=anvil`, `service-anvil.json`, shared `opencode.db`, `ANVIL_DEFAULTS`, and deployment pitfalls).
+
 ## 1. Desktop Workspace (`packages/desktop`)
 
 - `packages/desktop` is a self-contained Cargo workspace. Always run `cargo` and scripts with `cwd` inside `packages/desktop` (never `--manifest-path packages/desktop/Cargo.toml`).
