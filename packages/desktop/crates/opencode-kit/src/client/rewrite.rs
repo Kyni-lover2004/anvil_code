@@ -252,6 +252,49 @@ impl Server {
         Ok(())
     }
 
+    /// Replaces inbox item `original` with the admission under `id`, delivered as `delivery`.
+    /// Queued originals are re-admitted in place (or steered when `delivery` is steer); a steering
+    /// original is replaced by a new steer before the original is withdrawn.
+    pub fn edit_inbox(
+        &self,
+        session: &str,
+        original: &str,
+        id: &str,
+        admission: &Value,
+        delivery: crate::model::Delivery,
+        abort: &AtomicBool,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<(), WireError> {
+        if delivery == crate::model::Delivery::Queue {
+            let replace = Replace {
+                original: original.to_owned(),
+                admission: admission.clone(),
+                moved: HashMap::from([(original.to_owned(), id.to_owned())]),
+            };
+            return self.rewrite_queue(session, None, Some(&replace), abort, progress);
+        }
+        let pending = self.inbox_items(session)?;
+        if pending.iter().any(|i| i["id"] == original && i["type"] == "user" && i["delivery"] == "queue") {
+            return self.steer_edit(session, original, id, admission, abort, progress);
+        }
+        if abort.load(Ordering::SeqCst) {
+            return Err("aborted".into());
+        }
+        if !pending.iter().any(|i| i["id"] == original && i["type"] == "user") {
+            return Err("Queued prompt was delivered before the edit".into());
+        }
+        progress(Progress::Committed);
+        if let Err(e) = self.admit(session, id, &with_delivery(admission, "steer"))
+            && !self.holds_prompt(session, id)
+        {
+            return Err(e);
+        }
+        progress(Progress::Admitted);
+        self.cancel_inbox(session, original).or_else(|_| self.cancel_inbox(session, original))?;
+        progress(Progress::Hidden(original.to_owned()));
+        Ok(())
+    }
+
     /// A steered edit: `admission` steers under `id` in place of `original`, which then goes. An
     /// original the server delivered meanwhile keeps the edit draft instead of sending twice.
     pub fn steer_edit(&self, session: &str, original: &str, id: &str, admission: &Value, abort: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<(), WireError> {

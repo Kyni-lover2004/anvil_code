@@ -9,7 +9,8 @@ use rune_core::Waker;
 use rune_core::machine::Effects;
 use rune_core::task::Queue;
 
-use super::{Incoming, Request, Server, Write, encode_component, list};
+use super::rewrite::edited_admission;
+use super::{Incoming, Prompt, Request, Server, Write, encode_component, list, message_id};
 use crate::model;
 use crate::wire_error::{WireError, WireKind};
 
@@ -579,6 +580,19 @@ pub(super) fn spawn_workers(server: &Server, inbox_tx: &Sender<Incoming>, wake: 
                         }
                         Write::Cancel { session, item } => server.cancel_inbox(&session, &item),
                         Write::Deliver { session, item, delivery } => server.set_delivery(&session, &item, delivery),
+                        Write::EditInbox { session, item, text, delivery } => {
+                            let payload = model::inbox_payload(&item).unwrap_or_else(|| {
+                                serde_json::json!({
+                                    "text": text.clone(),
+                                    "metadata": { "displayText": text.clone() }
+                                })
+                            });
+                            let prompt = Prompt { text: text.clone(), display_text: Some(text), ..Default::default() };
+                            let admission = edited_admission(&session, &payload, &prompt);
+                            let new_id = message_id();
+                            let abort = std::sync::atomic::AtomicBool::new(false);
+                            server.edit_inbox(&session, &item, &new_id, &admission, delivery, &abort, &mut |_| {})
+                        }
                         Write::Shell { session, id, command } if ticket.is_none() => {
                             let srv = server.clone();
                             let Some(res) = handoff_exec(move || srv.shell(&session, id.as_deref(), &command), prompt_id.clone(), &inbox_tx, &wake) else {

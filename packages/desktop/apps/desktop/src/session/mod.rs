@@ -1,3 +1,4 @@
+pub mod command_center;
 pub mod composer;
 pub mod events;
 pub mod inbox;

@@ -390,6 +390,9 @@ pub enum Write {
     Cancel { session: String, item: String },
     /// Moves an undelivered prompt between the queue and steering (`PATCH …/inbox/:item`).
     Deliver { session: String, item: String, delivery: Delivery },
+    /// Replaces undelivered prompt `item` with `text` under a new inbox id, in the queue or as a
+    /// steer. The replacement is admitted before the original is withdrawn.
+    EditInbox { session: String, item: String, text: String, delivery: Delivery },
     /// Runs one shell command in the session's directory (`POST …/shell`).
     Shell { session: String, id: Option<String>, command: String },
     /// Renames a session (`PATCH /api/session/:id`, as Desktop's `session.update`).
@@ -485,7 +488,7 @@ impl Write {
             | Self::SaveSecretForm { session, .. }
             | Self::Send { session, .. }
             | Self::StartAs { session, .. } | Self::Cancel { session, .. }
-            | Self::Deliver { session, .. } | Self::Shell { session, .. }
+            | Self::Deliver { session, .. } | Self::EditInbox { session, .. } | Self::Shell { session, .. }
             | Self::Rename { session, .. } | Self::View { session, .. }
             | Self::Metadata { session, .. } | Self::Background { session, .. }
             | Self::Compact { session, .. }

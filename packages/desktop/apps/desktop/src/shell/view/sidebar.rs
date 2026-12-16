@@ -482,20 +482,27 @@ fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav
             .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
-    let mut out = Vec::with_capacity(4);
+    let command_center = || {
+        action_row(p, "sidebar-command-center", &ic::DOT_GRID, t!("rune.commandCenter.title"), vec![], false)
+            .on_press(|s: &mut App, tx: &mut Tx| s.toggle_command_center(tx))
+    };
+    let mut out = Vec::with_capacity(5);
     if nav_proto {
         out.push(new());
         out.push(home_row());
+        out.push(command_center());
         out.push(automations());
         out.push(settings());
     } else if proj_nav {
         out.push(new());
         out.push(search());
+        out.push(command_center());
         out.push(automations());
         out.push(settings());
     } else {
         out.push(home_row());
         out.push(search());
+        out.push(command_center());
         out.push(automations());
         out.push(new());
     }
