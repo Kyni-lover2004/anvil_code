@@ -1577,6 +1577,17 @@ export type ExperimentalGenerateSpeechOperation<E = never> = (
   input: ExperimentalGenerateSpeechInput,
 ) => Effect.Effect<ExperimentalGenerateSpeechOutput, E>
 
+export type ExperimentalGenerateEmbeddingInput = {
+  readonly model: Model.Ref
+  readonly values: ReadonlyArray<string | Generate.File>
+  readonly dimensions?: number | undefined
+  readonly inputType?: "query" | "document" | undefined
+}
+export type ExperimentalGenerateEmbeddingOutput = Generate.EmbeddingResult
+export type ExperimentalGenerateEmbeddingOperation<E = never> = (
+  input: ExperimentalGenerateEmbeddingInput,
+) => Effect.Effect<ExperimentalGenerateEmbeddingOutput, E>
+
 export type ExperimentalGenerateTranscriptionInput = {
   readonly model: Model.Ref
   readonly audio: Generate.File
@@ -1624,6 +1635,7 @@ export interface ExperimentalGenerateApi<E = never> {
   readonly text: ExperimentalGenerateTextOperation<E>
   readonly image: ExperimentalGenerateImageOperation<E>
   readonly speech: ExperimentalGenerateSpeechOperation<E>
+  readonly embedding: ExperimentalGenerateEmbeddingOperation<E>
   readonly transcription: ExperimentalGenerateTranscriptionOperation<E>
   readonly video: {
     readonly create: ExperimentalGenerateVideoCreateOperation<E>

@@ -73,6 +73,7 @@ const it = testEffect(
       Generate.Service.of({
         text: () => Effect.succeed(""),
         speech: () => Effect.die("unused"),
+        embedding: () => Effect.die("unused"),
         image: (input) =>
           Effect.sync(() => fixture.requests.push(input)).pipe(
             Effect.andThen(Effect.suspend(() => fixture.gate)),

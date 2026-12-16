@@ -248,7 +248,7 @@ describe("Provider and Model", () => {
         limit: { context: 4096 },
         capabilities: { input: ["text", "image", "pdf"] },
       })
-      expect(definitions.map((model) => model.limit.context)).toEqual([200_000, 200_000])
+      expect(definitions.map((model) => model.limit.context)).toEqual([500_000, 500_000])
     }),
   )
 

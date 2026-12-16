@@ -119,6 +119,8 @@ import type {
   ExperimentalGenerateImageOutput,
   ExperimentalGenerateSpeechInput,
   ExperimentalGenerateSpeechOutput,
+  ExperimentalGenerateEmbeddingInput,
+  ExperimentalGenerateEmbeddingOutput,
   ExperimentalGenerateTranscriptionInput,
   ExperimentalGenerateTranscriptionOutput,
   ExperimentalGenerateVideoCreateInput,
@@ -1334,6 +1336,23 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        embedding: (input: ExperimentalGenerateEmbeddingInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalGenerateEmbeddingOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/generate/embedding`,
+              body: {
+                model: input["model"],
+                values: input["values"],
+                dimensions: input["dimensions"],
+                inputType: input["inputType"],
+              },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 422, 502, 503],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         transcription: (input: ExperimentalGenerateTranscriptionInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalGenerateTranscriptionOutput }>(
             {

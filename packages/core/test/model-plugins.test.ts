@@ -102,7 +102,7 @@ it.effect("composes source, configuration, and restriction plugins across reload
 
     yield* plugins.activate([source, configuration])
     expect(yield* models.get(providerID, chat)).toMatchObject({ limit: { context: 16_384 } })
-    expect(yield* models.get(providerID, replacement)).toMatchObject({ limit: { context: 200_000 } })
+    expect(yield* models.get(providerID, replacement)).toMatchObject({ limit: { context: 500_000 } })
     yield* plugins.activate([])
     expect(yield* providers.all()).toEqual([])
     expect(yield* models.available()).toEqual([])
@@ -161,10 +161,10 @@ it.effect("shares a plugin's definitions across locations while keeping model ed
     expect(yield* models.get(providerID, modelID)).toBe(first[0])
     expect(first[0]).toMatchObject({ limit: { context: 4096 }, capabilities: { input: ["text", "image", "pdf"] } })
     expect(yield* otherModels.get(providerID, modelID)).toMatchObject({
-      limit: { context: 200_000 },
+      limit: { context: 500_000 },
       capabilities: { input: ["text", "image"] },
     })
-    expect(definitions[0]?.limit.context).toBe(200_000)
+    expect(definitions[0]?.limit.context).toBe(500_000)
     expect(definitions[0]?.capabilities.input).toEqual(["text", "image"])
   }),
 )
@@ -457,7 +457,7 @@ it.effect(
         settings: { baseURL: "https://custom.example/v1" },
       })
       expect((yield* providers.snapshot()).records.get(upstream)?.models.get(modelID)).toBe(definition)
-      expect(definition.limit.context).toBe(200_000)
+      expect(definition.limit.context).toBe(500_000)
 
       yield* credentials.create({
         integrationID: Integration.ID.make("upstream"),

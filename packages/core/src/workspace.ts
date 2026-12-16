@@ -39,9 +39,11 @@ const isWorkspaceID = Schema.is(ID)
 export const isID = (value: string): value is ID => isWorkspaceID(value)
 
 const IDLE_PREFIX = "workspace.idle:"
+const SNAPSHOT_PREFIX = "workspace.snapshot:"
 const ALARM_RETRY_BASE_MS = 1_000
 const ALARM_RETRY_MAX_ATTEMPTS = 4
 const idleKey = (workspaceID: ID) => `${IDLE_PREFIX}${workspaceID}`
+const snapshotKey = (workspaceID: ID) => `${SNAPSHOT_PREFIX}${workspaceID}`
 const parseDeadline = (value: KV.Value | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined
 
@@ -167,6 +169,8 @@ export interface Options {
   readonly onIdleScheduled?: (atMs: number) => Effect.Effect<void, unknown>
   /** Called when no idle-suspend deadlines remain so any previously armed external timer can be cleared (e.g. `storage.deleteAlarm`). */
   readonly onIdleCleared?: () => Effect.Effect<void, unknown>
+  /** How long between safety snapshots of idle workspaces whose provider supports snapshots. Defaults to 23 hours. */
+  readonly snapshotInterval?: Duration.Input
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Workspace") {}
@@ -232,6 +236,7 @@ const layer = (options: Options) =>
       const fork = yield* FiberSet.makeRuntime<never, void, never>()
       const idleThreshold = Duration.toMillis(options.idleThreshold ?? Duration.minutes(20))
       const keepWarm = options.keepWarm === undefined ? idleThreshold : Duration.toMillis(options.keepWarm)
+      const snapshotInterval = Duration.toMillis(options.snapshotInterval ?? Duration.hours(23))
       // Mutated only while holding `idleAlarmSemaphore`.
       let scheduledIdleAt: number | undefined
       let alarmRetryFiber: Fiber.Fiber<void, never> | undefined
@@ -303,14 +308,7 @@ const layer = (options: Options) =>
           lastUsedAt: row.last_used_at,
         })
 
-      const listPendingIdle = () =>
-        Effect.map(KV.scanAll(kv, IDLE_PREFIX, 1000), (entries) =>
-          entries.flatMap((entry) => {
-            const id = entry.key.slice(IDLE_PREFIX.length)
-            const dueAt = parseDeadline(entry.value)
-            return isID(id) && dueAt !== undefined ? [{ id, dueAt }] : []
-          }),
-        )
+      const listWorkspaceKeys = () => KV.scanAll(kv, "workspace.", 1000)
 
       const setIdle = (workspaceID: ID, dueAt: number) =>
         Effect.uninterruptible(
@@ -588,13 +586,31 @@ const layer = (options: Options) =>
 
                 const provider = connection?.provider ?? (yield* registry.get(row.provider))
                 let suspending = true
+                const saveWhileSuspending = (binding: WorkspaceProvider.Binding) =>
+                  Effect.suspend(() => (suspending ? saveBinding(workspaceID, binding) : Effect.void))
+                // Safety snapshot rotation runs under the workspace lock before suspension so the snapshot sees the
+                // same binding the provider is about to suspend. A failed snapshot is logged and does not block idle.
+                if (provider.snapshot) {
+                  const last = parseDeadline(yield* kv.get(snapshotKey(workspaceID)))
+                  if (last === undefined || now - last >= snapshotInterval) {
+                    yield* provider
+                      .snapshot({ workspaceID, binding: row.binding, saveBinding: saveWhileSuspending })
+                      .pipe(
+                        Effect.tap(() => kv.set(snapshotKey(workspaceID), now)),
+                        Effect.catchCause((cause) =>
+                          Cause.hasInterruptsOnly(cause)
+                            ? Effect.interrupt
+                            : Effect.logWarning("workspace safety snapshot failed", { workspaceID, cause }),
+                        ),
+                      )
+                  }
+                }
                 // Deliberate: a racing spawn blocks, then wakes cleanly. Unlocking mid-suspend could reattach a sandbox being terminated.
                 yield* provider
                   .suspendForIdle({
                     workspaceID,
                     binding: row.binding,
-                    saveBinding: (binding) =>
-                      Effect.suspend(() => (suspending ? saveBinding(workspaceID, binding) : Effect.void)),
+                    saveBinding: saveWhileSuspending,
                   })
                   .pipe(
                     Effect.ensuring(
@@ -633,9 +649,24 @@ const layer = (options: Options) =>
         return results.filter((id): id is ID => id !== undefined)
       })
 
-      // Hydrate the in-memory idle deadline index once before serving requests or scheduling alarms.
-      for (const entry of yield* listPendingIdle()) {
-        deadlines.set(entry.id, entry.dueAt)
+      // Boot janitor: drop idle deadlines and snapshot markers for workspaces that were deleted or never bound,
+      // then hydrate the in-memory idle deadline index before serving requests or scheduling alarms.
+      const rows = yield* db
+        .select({ id: WorkspaceTable.id, binding: WorkspaceTable.binding })
+        .from(WorkspaceTable)
+        .all()
+        .pipe(Effect.orDie)
+      const known = new Map(rows.map((row) => [row.id, row.binding]))
+      for (const entry of yield* listWorkspaceKeys()) {
+        if (entry.key.startsWith(IDLE_PREFIX)) {
+          const id = entry.key.slice(IDLE_PREFIX.length)
+          const dueAt = parseDeadline(entry.value)
+          if (isID(id) && known.get(id) && dueAt !== undefined) deadlines.set(id, dueAt)
+          else yield* kv.remove(entry.key).pipe(Effect.orDie)
+        } else if (entry.key.startsWith(SNAPSHOT_PREFIX)) {
+          const id = entry.key.slice(SNAPSHOT_PREFIX.length)
+          if (!isID(id) || !known.get(id)) yield* kv.remove(entry.key).pipe(Effect.orDie)
+        }
       }
 
       // Re-arm any persisted idle deadlines at startup in case a prior schedule call failed or the isolate restarted.
@@ -792,6 +823,7 @@ const layer = (options: Options) =>
               )
               yield* db.delete(WorkspaceTable).where(eq(WorkspaceTable.id, workspaceID)).run().pipe(Effect.orDie)
               yield* clearIdle(workspaceID)
+              yield* kv.remove(snapshotKey(workspaceID)).pipe(Effect.orDie)
               yield* scheduleNextIdle(true)
               return { destroyed: true }
             }),
@@ -813,9 +845,9 @@ export const connectorNode = makeGlobalNode({
   deps: [node],
 })
 
-// TODO(workspace-plan): add the boot janitor and ~23h safety snapshot rotation in a later PR.
-// TODO(workspace-plan): make cold wake interruptible with a re-pin loop against janitor races.
-// TODO(workspace-plan): consider extracting a keyed shared-attempt helper (join/cancel, drop-on-settle) beside
+// Cold wake holds the workspace lock through provider.connect; sharing in-flight wake attempts across locks would
+// let attach/destroy interrupt a slow connect with a re-pin loop against janitor races.
+// Consider extracting a keyed shared-attempt helper (join/cancel, drop-on-settle) beside
 // KeyedMutex at end-of-series consolidation; filesystem/search.ts and session/run-coordinator.ts hand-roll the same
 // shape. Audited stdlib alternatives (rc.111): RcMap fails twice (refcount release cancels in-flight work when the
 // last waiter leaves, and one finalizer path cannot express idle-suspend vs destroy); Cache interrupts the shared

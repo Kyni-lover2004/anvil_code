@@ -228,6 +228,7 @@ export function normalize(input: unknown): Result {
   const nativeAtomic = {
     $schema: Info.fields.$schema,
     shell: Info.fields.shell,
+    sandbox: Info.fields.sandbox,
     default_agent: Info.fields.default_agent,
     share: Info.fields.share,
     enterprise: Info.fields.enterprise,
@@ -235,6 +236,7 @@ export function normalize(input: unknown): Result {
     timezone: Info.fields.timezone,
     automations: Info.fields.automations,
     snapshots: Info.fields.snapshots,
+    cost_limit: Info.fields.cost_limit,
     media: Info.fields.media,
     tool_output: Info.fields.tool_output,
     websearch: Info.fields.websearch,

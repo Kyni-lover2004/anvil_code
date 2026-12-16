@@ -410,6 +410,10 @@ export function fromPromise(plugin: Plugin) {
                 GenerateEndpoints["generate.transcription"],
                 host.experimental.generate.transcription,
               ),
+              embedding: adaptApiMethod(
+                GenerateEndpoints["generate.embedding"],
+                host.experimental.generate.embedding,
+              ),
             },
             artifact: {
               reload: () => run(host.experimental.artifact.reload()),

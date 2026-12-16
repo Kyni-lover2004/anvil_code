@@ -773,5 +773,7 @@
   "rune.settings.experimental.row.coreFlags.sidebarMultiSelect.title": "Sidebar multi-select",
   "rune.settings.experimental.row.coreFlags.sidebarMultiSelect.description": "Select multiple sessions or tabs with Shift-click and Cmd/Ctrl-click to act on them together.",
   "rune.settings.experimental.row.coreFlags.artifacts.title": "Artifacts",
-  "rune.settings.experimental.row.coreFlags.artifacts.description": "Enable experimental artifacts backed by pluggable providers, with local previews and links."
+  "rune.settings.experimental.row.coreFlags.artifacts.description": "Enable experimental artifacts backed by pluggable providers, with local previews and links.",
+  "rune.settings.experimental.row.coreFlags.machines.title": "Remote machines",
+  "rune.settings.experimental.row.coreFlags.machines.description": "Let tool paths name a machine, as in gpu:/work/train.py, and act on that machine's files and processes."
 }

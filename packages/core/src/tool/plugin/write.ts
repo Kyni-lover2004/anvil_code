@@ -26,10 +26,6 @@ export const Input = Schema.Struct({
 export const Output = Schema.String
 export type Output = typeof Output.Type
 
-/** Deferred write UX integrations remain visible at the model-facing seam. */
-// TODO: Publish watcher/file-edit events after watcher integration exists.
-// TODO: Add snapshots / undo after design exists.
-
 export const Plugin = {
   id: "opencode.tool.write",
   effect: Effect.fn("WriteTool.Plugin")(function* (ctx: Context) {

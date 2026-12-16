@@ -13,6 +13,7 @@ import {
 } from "@opencode/protocol/errors"
 import type {
   DecisionRequest,
+  EmbeddingRequest,
   VideoID,
   ImageRequest,
   SpeechRequest,
@@ -71,6 +72,14 @@ export const GenerateHandler = HttpApiBuilder.group(Api, "server.generate", (han
       Effect.provide(services),
       locationErrors,
     )
+    const embedding = Effect.fn("server.generate.embedding")(
+      function* (request: { readonly payload: EmbeddingRequest }) {
+        const generate = yield* Generate.Service
+        return { data: yield* generate.embedding(request.payload).pipe(Effect.mapError(generateError)) }
+      },
+      Effect.provide(services),
+      locationErrors,
+    )
     const speech = Effect.fn("server.generate.speech")(
       function* (request: { readonly payload: SpeechRequest }) {
         const generate = yield* Generate.Service
@@ -108,6 +117,7 @@ export const GenerateHandler = HttpApiBuilder.group(Api, "server.generate", (han
       .handle("generate.image", image)
       .handle("generate.decisions", decisions)
       .handle("generate.transcription", transcription)
+      .handle("generate.embedding", embedding)
       .handle("generate.speech", speech)
       .handle("generate.video.create", videoCreate)
       .handle("generate.video.get", videoGet)

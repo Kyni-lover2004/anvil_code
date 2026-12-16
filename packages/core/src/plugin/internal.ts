@@ -79,12 +79,14 @@ import { Watcher } from "../filesystem/watcher.js"
 import { PatchTool } from "../tool/plugin/patch.js"
 import { EditTool } from "../tool/plugin/edit.js"
 import { MultiEditTool } from "../tool/plugin/multi-edit.js"
+import { CodeIndexTools } from "../tool/plugin/code-index.js"
 import { EnvSecretTool } from "../tool/plugin/env-secret.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
 import { ClassifyTool } from "../tool/plugin/classify.js"
 import { ImageGenerateTool } from "../tool/plugin/image-generate.js"
 import { VideoGenerateTool } from "../tool/plugin/video-generate.js"
+import { SpeechGenerateTool } from "../tool/plugin/speech-generate.js"
 import { CdTool } from "../tool/plugin/cd.js"
 import { MachineTools } from "../tool/plugin/machine.js"
 import { McpEventTools } from "../tool/plugin/mcp-events.js"
@@ -105,6 +107,7 @@ import { SkillTool } from "../tool/plugin/skill.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
 import { CodeModeAgentsPlugin } from "../tool/plugin/codemode-agents.js"
 import { CodeModeAgents } from "../codemode/agents.js"
+import { CodeIndex } from "../code-index.js"
 import { CodeModeRepl } from "../codemode/repl.js"
 import { TodoTool } from "../tool/plugin/todo.js"
 import { Tool } from "../tool.js"
@@ -129,6 +132,7 @@ import { ProviderPlugins } from "./provider.js"
 import { ProviderRefresh } from "./provider/refresh.js"
 import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
+import { IntegrationsPlugin } from "./integrations.js"
 import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
@@ -148,6 +152,7 @@ const nodes = [
   AppProcess.node,
   BrowserTunnelGateway.node,
   BlobStore.node,
+  CodeIndex.node,
   CodeModeAgents.node,
   CodeModeRepl.node,
   Provider.node,
@@ -225,6 +230,7 @@ const pre = [
   ConfigMcpPlugin.Plugin,
   McpCodeModeDefaultsPlugin.Plugin,
   WellKnownPlugin.Plugin,
+  IntegrationsPlugin.Plugin,
   VcsGitPlugin.Plugin,
   AgentPlugin.Plugin,
   ForkNoticePlugin.Plugin,
@@ -243,11 +249,13 @@ const pre = [
   IdentityPlugin.Plugin,
   EditTool.Plugin,
   MultiEditTool.Plugin,
+  CodeIndexTools.Plugin,
   EnvSecretTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
   ImageGenerateTool.Plugin,
   VideoGenerateTool.Plugin,
+  SpeechGenerateTool.Plugin,
   ClassifyTool.Plugin,
   OpenCodeTools.Plugin,
   McpEventTools.Plugin,

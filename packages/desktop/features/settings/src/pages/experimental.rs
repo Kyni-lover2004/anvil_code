@@ -83,6 +83,10 @@ fn sidebar_multi_select_flag(h: &dyn SettingsHost) -> bool {
     core_flag(h, "sidebar_multi_select")
 }
 
+fn machines_flag(h: &dyn SettingsHost) -> bool {
+    core_flag(h, "machines")
+}
+
 fn set_full_codemode_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
     set_core_flag(h, "full_codemode", on);
 }
@@ -101,6 +105,10 @@ fn set_env_secrets_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
 
 fn set_sidebar_multi_select_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
     set_core_flag(h, "sidebar_multi_select", on);
+}
+
+fn set_machines_flag(h: &mut dyn SettingsHost, on: bool, _tx: &mut Tx) {
+    set_core_flag(h, "machines", on);
 }
 
 const fn exp_switch(
@@ -185,6 +193,16 @@ pub const PREFERENCES: &[PreferenceRow] = &[
     )
     .read_host(artifacts_flag)
     .keywords("artifacts previews providers experimental server flag"),
+    PreferenceRow::switch_host_tx(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-core-machines", "core-machines-switch"),
+        key!("rune.settings.experimental.row.coreFlags.machines.title"),
+        key!("rune.settings.experimental.row.coreFlags.machines.description"),
+        |_| false,
+        set_machines_flag,
+    )
+    .read_host(machines_flag)
+    .keywords("machines remote paths servers experimental server flag"),
     PreferenceRow::switch_host_tx(
         PreferencePage::Experimental,
         PreferenceKey::new("settings-core-env-secrets", "core-env-secrets-switch"),

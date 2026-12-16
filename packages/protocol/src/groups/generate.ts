@@ -86,6 +86,20 @@ export const GenerateGroup = HttpApiGroup.make("server.generate")
     ),
   )
   .add(
+    HttpApiEndpoint.post("generate.embedding", "/api/experimental/generate/embedding", {
+      payload: Generate.EmbeddingRequest,
+      success: Schema.Struct({ data: Generate.EmbeddingResult }).annotate({ identifier: "GenerateEmbeddingResponse" }),
+      error: errors,
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "experimental.generate.embedding",
+        summary: "Generate embeddings",
+        description:
+          "Compute one vector per input value with an embedding model using the server's base configuration. Stateless: nothing is stored.",
+      }),
+    ),
+  )
+  .add(
     HttpApiEndpoint.post("generate.transcription", "/api/experimental/generate/transcription", {
       payload: Generate.TranscriptionRequest,
       success: Schema.Struct({ data: Generate.TranscriptionResult }).annotate({

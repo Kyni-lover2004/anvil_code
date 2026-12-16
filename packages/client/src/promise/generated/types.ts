@@ -926,6 +926,13 @@ export type ModelCost = {
   cache: { read: MoneyUSDPerMillionTokens; write: MoneyUSDPerMillionTokens }
 }
 
+export type GenerateEmbeddingResult = {
+  embeddings: Array<Array<number | "Infinity" | "-Infinity" | "NaN">>
+  cost?: MoneyUSD
+  tokens?: GenerateUsage
+  native?: GenerateNative
+}
+
 export type GenerateTranscriptionResult = {
   text: string
   language?: string
@@ -2626,6 +2633,8 @@ export type SessionMessageToolStateError1 = {
   metadata?: { [x: string]: JsonValue }
 }
 
+export type GenerateEmbeddingResponse = { data: GenerateEmbeddingResult }
+
 export type GenerateTranscriptionResponse = { data: GenerateTranscriptionResult }
 
 export type GenerateVideoCreateResponse = { data: GenerateVideoRunning }
@@ -2895,6 +2904,12 @@ export type ConfigEntry =
       info: {
         $schema?: string
         shell?: string
+        sandbox?: {
+          enabled?: boolean
+          mode?: "workspace-write" | "read-only"
+          allow_network?: boolean
+          writable?: Array<AbsolutePath>
+        }
         model?: ConfigModelShort | { providerID: string; model: string; variant?: string }
         default_agent?: string
         update?: "disable" | "notify" | "auto"
@@ -4665,6 +4680,15 @@ export type ExperimentalGenerateSpeechInput = {
 }
 
 export type ExperimentalGenerateSpeechOutput = globalThis.Uint8Array
+
+export type ExperimentalGenerateEmbeddingInput = {
+  readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }
+  readonly values: ReadonlyArray<string | { readonly data: string; readonly mime: string; readonly name?: string }>
+  readonly dimensions?: number | undefined
+  readonly inputType?: "query" | "document" | undefined
+}
+
+export type ExperimentalGenerateEmbeddingOutput = GenerateEmbeddingResponse["data"]
 
 export type ExperimentalGenerateTranscriptionInput = {
   readonly model: { readonly id: string; readonly providerID: string; readonly variant?: string }

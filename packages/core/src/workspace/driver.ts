@@ -38,6 +38,8 @@ export interface Interface {
     readonly binding: Binding
     readonly saveBinding: (binding: Binding) => Effect.Effect<void>
   }) => Effect.Effect<void, Error>
+  /** Optional safety snapshot captured while the workspace is idle. */
+  readonly snapshot?: WorkspaceProvider.Interface["snapshot"]
   /**
    * Release the provider resource for this workspace.
    *
@@ -70,6 +72,7 @@ export const toProvider = (driver: Interface): WorkspaceProvider.Interface => ({
       .connect({ workspaceID, binding, saveBinding })
       .pipe(Effect.provideService(Identity.Service, restrictedIdentity(hostIdentity))),
   suspendForIdle: (input) => driver.suspendForIdle(input),
+  ...(driver.snapshot ? { snapshot: driver.snapshot } : {}),
   destroy: (input) => driver.destroy(input),
 })
 

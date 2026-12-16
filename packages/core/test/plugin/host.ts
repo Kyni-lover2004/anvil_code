@@ -77,6 +77,7 @@ export function host(overrides: Overrides = {}): Plugin.Context {
         image: () => Effect.die("unused experimental.generate.image"),
         decisions: () => Effect.die("unused experimental.generate.decisions"),
         transcription: () => Effect.die("unused experimental.generate.transcription"),
+        embedding: () => Effect.die("unused experimental.generate.embedding"),
       },
       artifact: {
         transform: () => Effect.die("unused experimental.artifact.transform"),

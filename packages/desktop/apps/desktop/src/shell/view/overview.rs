@@ -178,7 +178,7 @@ pub(crate) fn panel(s: &App, ui_p: &opencode_ui::palette::Pal, width: f32) -> Op
         }
     }
     if limit_tokens == 0 {
-        limit_tokens = 200_000;
+        limit_tokens = 500_000;
     }
     let max_series = series
         .iter()

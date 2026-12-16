@@ -130,8 +130,8 @@ const RESERVE_MIN = 16_000
  * the cache. Single steps grew by up to ~22k tokens at p99 in real sessions.
  */
 const RESERVE_SHARE = 0.15
-/** A common window size, assumed for the compaction request when the model's window is unknown. */
-const UNKNOWN_WINDOW = 200_000
+/** Context window assumed for the compaction request when the model's window is unknown. */
+const UNKNOWN_WINDOW = 500_000
 /** A summary gets at least this much output, or the room left if less, even when the estimate margin leaves less. */
 const SUMMARY_OUTPUT_FLOOR = 32_000
 /**

@@ -177,13 +177,42 @@ const make = (options: Config) =>
     const executeValues: Connection["executeValues"] = (query, params) =>
       exec(query, params, (cursor) => Array.from(cursor.raw(), (row) => row.map(normalize)))
 
+    const executeStream: Connection["executeStream"] = (query, params, transformRows) =>
+      Stream.suspend(() => {
+        let cursor: SqlStorageCursor
+        try {
+          cursor = native.sql.exec(query, ...params)
+        } catch (cause) {
+          return Stream.fail(
+            new SqlError({
+              reason: classifySqliteError(cause, {
+                message: "Failed to execute statement",
+                operation: "execute",
+              }),
+            }),
+          )
+        }
+        const columns = cursor.columnNames
+        const rows = Stream.fromIterable(cursor.raw()).pipe(
+          Stream.map((row) => {
+            const record: Record<string, unknown> = {}
+            for (let i = 0; i < columns.length; i++) record[columns[i]!] = normalize(row[i] ?? null)
+            return record
+          }),
+          Stream.flatMap((record) =>
+            transformRows ? Stream.fromIterable(transformRows([record]) as ReadonlyArray<Record<string, unknown>>) : Stream.make(record),
+          ),
+        )
+        return rows
+      })
+
     const connection: Connection = {
       execute,
       executeRaw: run,
       executeValues,
       executeValuesUnprepared: executeValues,
       executeUnprepared: execute,
-      executeStream: () => Stream.die("executeStream not implemented"),
+      executeStream,
     }
 
     const semaphore = yield* Semaphore.make(1)

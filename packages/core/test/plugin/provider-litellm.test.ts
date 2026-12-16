@@ -222,7 +222,7 @@ describe("LiteLLMPlugin", () => {
         })
         expect(yield* discoveredModel("bare-custom")).toMatchObject({
           capabilities: { tools: false, input: ["text"] },
-          limit: { context: 200_000, output: 32_000 },
+          limit: { context: 500_000, output: 32_000 },
           cost: [],
         })
         // Embedding, transcription and malformed entries are left out.

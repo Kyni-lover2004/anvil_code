@@ -55,6 +55,7 @@ const app = (dir: string, state: State) =>
             Generate.Service.of({
               text: () => Effect.die("unused"),
               speech: () => Effect.die("unused"),
+              embedding: () => Effect.die("unused"),
               image: () => Effect.die("unused"),
               decisions: () => Effect.die("unused"),
               transcription: () => Effect.die("unused"),

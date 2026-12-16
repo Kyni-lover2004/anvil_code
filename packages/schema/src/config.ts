@@ -22,6 +22,7 @@ import { ConfigReference } from "./config/reference.js"
 import { ConfigWebSearch } from "./config/websearch.js"
 import { ConfigToolOutput } from "./config/tool-output.js"
 import { ConfigWatcher } from "./config/watcher.js"
+import { ConfigSandbox } from "./config/sandbox.js"
 import { ConfigWarming } from "./config/warming.js"
 import { ConfigWorktree } from "./config/worktree.js"
 
@@ -31,6 +32,10 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   shell: Schema.String.pipe(optional).annotate({
     description: "Default shell to use for terminal and shell tool execution",
+  }),
+  sandbox: ConfigSandbox.Info.pipe(optional).annotate({
+    description:
+      "Local shell command sandbox. When configured, shell tool and automation commands run through macOS sandbox-exec or Linux bubblewrap with filesystem and network restrictions; unsupported hosts fail closed.",
   }),
   model: ConfigModel.Selection.pipe(optional).annotate({
     description: "Default model to use when no session or agent model is selected",

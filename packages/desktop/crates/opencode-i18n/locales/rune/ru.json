@@ -367,5 +367,7 @@
   "rune.settings.experimental.row.coreFlags.sidebarMultiSelect.title": "Множественный выбор в боковой панели",
   "rune.settings.experimental.row.coreFlags.sidebarMultiSelect.description": "Выбирать несколько сессий или вкладок через Shift и Cmd/Ctrl для групповых действий.",
   "rune.settings.experimental.row.coreFlags.artifacts.title": "Артефакты",
-  "rune.settings.experimental.row.coreFlags.artifacts.description": "Включает экспериментальные артефакты на подключаемых провайдерах с локальными предпросмотрами и ссылками."
+  "rune.settings.experimental.row.coreFlags.artifacts.description": "Включает экспериментальные артефакты на подключаемых провайдерах с локальными предпросмотрами и ссылками.",
+  "rune.settings.experimental.row.coreFlags.machines.title": "Удалённые машины",
+  "rune.settings.experimental.row.coreFlags.machines.description": "Разрешить в путях инструментов указывать машину, например gpu:/work/train.py, и работать с файлами и процессами на ней."
 }

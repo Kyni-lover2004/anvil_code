@@ -5,6 +5,7 @@ import {
   ai,
   type LanguageModel,
   type DecisionModel,
+  type EmbeddingModel,
   type ImageModel,
   type TranscriptionModel,
   type SpeechModel,
@@ -168,6 +169,8 @@ export interface Interface {
   readonly resolveTranscription: (ref: Ref) => Effect.Effect<TranscriptionModel | undefined, MediaError>
   /** An enabled speech model by ref, or undefined when no speech model has that ref. */
   readonly resolveSpeech: (ref: Ref) => Effect.Effect<SpeechModel | undefined, MediaError>
+  /** An enabled embedding model by ref, or undefined when no embedding model has that ref. */
+  readonly resolveEmbedding: (ref: Ref) => Effect.Effect<EmbeddingModel | undefined, MediaError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/ModelResolver") {}
@@ -413,7 +416,7 @@ const loadCatalogPackage = Effect.fn("ModelResolver.loadCatalogPackage")(functio
   return { resolved: { ...resolved, compatibility }, configured, module, settings }
 })
 
-type MediaModel = ImageModel | VideoModel | DecisionModel | TranscriptionModel | SpeechModel
+type MediaModel = ImageModel | VideoModel | DecisionModel | TranscriptionModel | SpeechModel | EmbeddingModel
 
 // models.dev and Console name a transcription model's wire protocol instead of a provider package. The generic entrypoint
 // serves that protocol on any host at the model's base URL.
@@ -714,6 +717,9 @@ export const layer = Layer.effect(
       }),
       resolveSpeech: Effect.fn("ModelResolver.resolveSpeech")(function* (ref) {
         return yield* loadMedia(ref, "speech")
+      }),
+      resolveEmbedding: Effect.fn("ModelResolver.resolveEmbedding")(function* (ref: Ref) {
+        return yield* loadMedia(ref, "embedding")
       }),
     })
   }),

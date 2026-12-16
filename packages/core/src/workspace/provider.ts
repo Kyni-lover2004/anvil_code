@@ -51,6 +51,15 @@ export interface Interface {
     readonly saveBinding: (binding: Binding) => Effect.Effect<void>
   }) => Effect.Effect<void, Error>
   /**
+   * Capture a safety snapshot of the workspace without waking it, when the provider supports snapshots.
+   * Called periodically while idle; binding changes must be persisted through `saveBinding`.
+   */
+  readonly snapshot?: (input: {
+    readonly workspaceID: Workspace.ID
+    readonly binding: Binding
+    readonly saveBinding: (binding: Binding) => Effect.Effect<void>
+  }) => Effect.Effect<void, Error>
+  /**
    * Release the provider resource for this workspace.
    *
    * `binding` is null when none was persisted: the workspace was never

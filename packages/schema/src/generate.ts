@@ -217,6 +217,34 @@ export const SpeechRequest = Schema.Struct({
 }).annotate({ identifier: "Generate.SpeechRequest" })
 
 // ---------------------------------------------------------------------------
+// Embeddings
+// ---------------------------------------------------------------------------
+
+export interface EmbeddingRequest extends Schema.Schema.Type<typeof EmbeddingRequest> {}
+export const EmbeddingRequest = Schema.Struct({
+  model: Model.Ref,
+  values: Schema.Array(Schema.Union([Schema.String, File]))
+    .check(Schema.isMinLength(1))
+    .annotate(description("Text or files to embed, in order; one vector comes back per value")),
+  dimensions: PositiveInt.pipe(optional).annotate(
+    description("Requested vector length, for models that can shorten their output"),
+  ),
+  inputType: Schema.Literals(["query", "document"])
+    .pipe(optional)
+    .annotate(description("What the vectors are for: a search query or a stored document")),
+}).annotate({ identifier: "Generate.EmbeddingRequest" })
+
+export interface EmbeddingResult extends Schema.Schema.Type<typeof EmbeddingResult> {}
+export const EmbeddingResult = Schema.Struct({
+  embeddings: Schema.Array(Schema.Array(Schema.Number)).annotate(
+    description("One vector per value, in value order"),
+  ),
+  cost: Money.USD.pipe(optional),
+  tokens: Usage.pipe(optional),
+  native: Native.pipe(optional),
+}).annotate({ identifier: "Generate.EmbeddingResult" })
+
+// ---------------------------------------------------------------------------
 // Decisions
 // ---------------------------------------------------------------------------
 

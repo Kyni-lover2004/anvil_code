@@ -29,6 +29,7 @@ const generate = makeLocationNode({
         transcription: (input) =>
           Effect.succeed({ text: `${input.audio.mime} ${input.model.id}`, language: input.language, duration: 1.5 }),
         speech: () => Effect.die("unused"),
+        embedding: () => Effect.die("unused"),
         video: {
           start: () => Effect.die("unused"),
           status: () => Effect.die("unused"),
@@ -126,6 +127,7 @@ it.live("streams speech audio with its format's media type", () =>
           image: () => Effect.die("unused"),
           decisions: () => Effect.die("unused"),
           transcription: () => Effect.die("unused"),
+          embedding: () => Effect.die("unused"),
           speech: (input) =>
             Effect.sync(() => {
               requests.push(input)

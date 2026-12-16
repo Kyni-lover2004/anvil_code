@@ -13,6 +13,8 @@ import {
 import type {
   DecisionRequest,
   DecisionResult,
+  EmbeddingRequest,
+  EmbeddingResult,
   ImageRequest,
   ImageResult,
   TranscriptionRequest,
@@ -141,6 +143,8 @@ export interface Interface {
   readonly transcription: (input: TranscriptionRequest) => Effect.Effect<TranscriptionResult, Error>
   /** Succeeds once the provider sends the first audio, so a request it refuses fails here rather than mid-stream. */
   readonly speech: (input: SpeechRequest) => Effect.Effect<SpeechAudio, Error>
+  /** Computes one vector per input value using an embedding model. */
+  readonly embedding: (input: EmbeddingRequest) => Effect.Effect<EmbeddingResult, Error>
   /**
    * A video is a job: `start` submits it and returns the provider's job ID, which `status`, `result` and `cancel` read.
    * `result` returns every video the job made, at least one.
@@ -190,7 +194,7 @@ export const layer = Layer.effect(
 
     // A ref no model of this type has: another type's model (422) or no model at all (404).
     const missing = Effect.fnUntraced(function* (ref: Model.Ref, type: Model.Type) {
-      const other = (yield* models.available(["chat", "image", "video", "decision", "transcription", "speech"])).find(
+      const other = (yield* models.available(["chat", "image", "video", "decision", "transcription", "speech", "embedding"])).find(
         (model) => model.providerID === ref.providerID && model.id === ref.id,
       )
       if (other)
@@ -361,6 +365,37 @@ export const layer = Layer.effect(
       } satisfies SpeechAudio
     })
 
+    const embedding = Effect.fn("Generate.embedding")(function* (input: EmbeddingRequest) {
+      const model = yield* resolver
+        .resolveEmbedding(input.model)
+        .pipe(Effect.mapError((error) => resolutionError(input.model, "embedding", error)))
+      if (!model) return yield* missing(input.model, "embedding")
+      const response = yield* ai.embedding
+        .generate({
+          model,
+          values: input.values.map((value) =>
+            typeof value === "string" ? value : Media.base64(value.data, value.mime),
+          ),
+          dimensions: input.dimensions,
+          inputType: input.inputType,
+          http: { headers: { "User-Agent": App.useragent(app) } },
+        })
+        .pipe(
+          Effect.provideService(AI.Service, llm),
+          ModelRetry.retryOneShot,
+          Effect.mapError((error) => providerError(input.model, error)),
+        )
+      const usage = response.usage
+      return {
+        embeddings: response.embeddings,
+        ...(usage?.cost?.source === "provider" ? { cost: Money.USD.make(usage.cost.usd) } : {}),
+        ...(usage?.inputTokens === undefined && usage?.outputTokens === undefined
+          ? {}
+          : { tokens: { input: usage.inputTokens, output: usage.outputTokens } }),
+        ...(response.native ? { native: plainJson(response.native) } : {}),
+      } satisfies EmbeddingResult
+    })
+
     const video = Effect.fnUntraced(function* <A, R>(
       ref: Model.Ref,
       run: (model: VideoModel) => Effect.Effect<A, AIError, R>,
@@ -410,6 +445,7 @@ export const layer = Layer.effect(
       decisions: (input) => credentials(decisions(input)),
       transcription: (input) => credentials(transcription(input)),
       speech: (input) => credentials(speech(input)),
+      embedding: (input) => credentials(embedding(input)),
       video: {
         // Submitting is paid and not idempotent, so it is never retried.
         start: (input) => credentials(video(input.model, (model) => ai.video.start({ ...input, model }))),

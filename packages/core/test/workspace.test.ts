@@ -573,6 +573,7 @@ const makeAlarmHarness = (
     readonly connect?: WorkspaceDriver.Interface["connect"]
     readonly close?: Effect.Effect<void>
     readonly suspendForIdle?: WorkspaceDriver.Interface["suspendForIdle"]
+    readonly snapshot?: WorkspaceDriver.Interface["snapshot"]
     readonly destroy?: WorkspaceDriver.Interface["destroy"]
     readonly onIdleScheduled?: Workspace.Options["onIdleScheduled"]
     readonly onIdleCleared?: Workspace.Options["onIdleCleared"]
@@ -583,6 +584,7 @@ const makeAlarmHarness = (
   const cleared = { count: 0 }
   const activeAlarm: { value: number | null } = { value: null }
   const suspended: Workspace.ID[] = []
+  const snapshots: Workspace.ID[] = []
   const bindings: WorkspaceDriver.Binding[] = []
   const state = { openCount: 0, closeCount: 0, failSuspend: false }
 
@@ -605,6 +607,10 @@ const makeAlarmHarness = (
         : Effect.sync(() => void suspended.push(input.workspaceID)).pipe(
             Effect.andThen(options.suspendForIdle ? options.suspendForIdle(input) : Effect.void),
           ),
+    snapshot: (input) => {
+      snapshots.push(input.workspaceID)
+      return options.snapshot ? options.snapshot(input) : Effect.void
+    },
     destroy: (input) => (options.destroy ? options.destroy(input) : Effect.void),
   })
 
@@ -645,8 +651,15 @@ const makeAlarmHarness = (
     cleared,
     activeAlarm,
     suspended,
+    snapshots,
     bindings,
     state,
+    kv: <A, E, R>(fn: (kv: KV.Interface) => Effect.Effect<A, E, R>) =>
+      KV.Service.use(fn).pipe(
+        Effect.provide(
+          AppNodeBuilder.build(LayerNode.group([Database.node, KV.node]), [Database.node.replace(sharedDb)]),
+        ),
+      ),
     counts: () => ({ openCount: state.openCount, closeCount: state.closeCount }),
     run: <A, E, R>(fn: (workspace: Workspace.Interface) => Effect.Effect<A, E, R>) =>
       Workspace.Service.use(fn).pipe(Effect.provide(build())),
@@ -1876,5 +1889,64 @@ bareIt.effect("unblocks a queued background saveBinding when close awaits it dur
       ).pipe(Effect.orDie)
       expect(stored?.binding).toEqual({ name: "bg-refresh", suspended: true })
     }).pipe(Effect.provide(layer))
+  }),
+)
+
+bareIt.effect("boot janitor removes idle and snapshot markers for missing or unbound workspaces", () =>
+  Effect.gen(function* () {
+    const harness = makeAlarmHarness()
+    yield* harness.kv((kv) =>
+      Effect.gen(function* () {
+        yield* kv.set("workspace.idle:wrk_missing", 1)
+        yield* kv.set("workspace.snapshot:wrk_missing", 1)
+        yield* kv.set("workspace.idle:not_a_workspace", 1)
+        yield* kv.set("unrelated", "kept")
+      }),
+    )
+    const id = yield* harness.run((workspace) =>
+      Effect.gen(function* () {
+        const id = yield* workspace.attach({ provider: "fake", binding: { name: "bound" } })
+        yield* makeFiles(yield* workspace.connect(id)).mkdir("/keep")
+        return id
+      }),
+    )
+    yield* harness.run(() => Effect.void)
+    yield* harness.kv((kv) =>
+      Effect.gen(function* () {
+        expect(yield* kv.get("workspace.idle:wrk_missing")).toBeUndefined()
+        expect(yield* kv.get("workspace.snapshot:wrk_missing")).toBeUndefined()
+        expect(yield* kv.get("workspace.idle:not_a_workspace")).toBeUndefined()
+        expect(yield* kv.get("workspace.idle:" + id)).toBeDefined()
+        expect(yield* kv.get("unrelated")).toBe("kept")
+      }),
+    )
+  }),
+)
+
+bareIt.effect("rotates idle safety snapshots at most once per snapshot interval", () =>
+  Effect.gen(function* () {
+    const harness = makeAlarmHarness()
+    yield* harness.run((workspace) =>
+      Effect.gen(function* () {
+        const id = yield* workspace.attach({ provider: "fake", binding: { name: "snap" } })
+        yield* makeFiles(yield* workspace.connect(id)).mkdir("/first")
+        yield* TestClock.adjust("6 minutes")
+        expect(yield* workspace.suspendIdle()).toEqual([id])
+        expect(harness.snapshots).toEqual([id])
+
+        yield* makeFiles(yield* workspace.connect(id)).mkdir("/second")
+        yield* TestClock.adjust("6 minutes")
+        expect(yield* workspace.suspendIdle()).toEqual([id])
+        expect(harness.snapshots).toEqual([id])
+
+        yield* makeFiles(yield* workspace.connect(id)).mkdir("/third")
+        yield* TestClock.adjust("23 hours")
+        expect(yield* workspace.suspendIdle()).toEqual([id])
+        expect(harness.snapshots).toEqual([id, id])
+      }),
+    )
+    yield* harness.run((workspace) =>
+      workspace.attach({ provider: "fake", binding: { name: "snap" } }).pipe(Effect.asVoid),
+    )
   }),
 )

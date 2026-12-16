@@ -289,10 +289,6 @@ export const prepare = (source: string, input: typeof Input.Type) => {
   return { text, count: selected.length } as const
 }
 
-/** Deferred edit behavior and UX integrations remain visible at the model-facing seam. */
-// TODO: Publish watcher/file-edit events after watcher integration exists.
-// TODO: Add snapshots / undo after design exists.
-
 export const Plugin = {
   id: "opencode.tool.edit",
   effect: Effect.fn("EditTool.Plugin")(function* (ctx: Context) {

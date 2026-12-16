@@ -125,6 +125,8 @@ import type {
   ExperimentalGenerateImageOutput,
   ExperimentalGenerateSpeechInput,
   ExperimentalGenerateSpeechOutput,
+  ExperimentalGenerateEmbeddingInput,
+  ExperimentalGenerateEmbeddingOutput,
   ExperimentalGenerateTranscriptionInput,
   ExperimentalGenerateTranscriptionOutput,
   ExperimentalGenerateVideoCreateInput,
@@ -1074,6 +1076,22 @@ const EndpointExperimentalGenerateSpeech =
       }).pipe(Effect.mapError(mapClientError)),
     )
 
+const EndpointExperimentalGenerateEmbedding =
+  (raw: RawClient["server.generate"]) => (input: ExperimentalGenerateEmbeddingInput) =>
+    preserveEffect<ExperimentalGenerateEmbeddingOutput>()(
+      raw["generate.embedding"]({
+        payload: {
+          model: input["model"],
+          values: input["values"],
+          dimensions: input["dimensions"],
+          inputType: input["inputType"],
+        },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalGenerateTranscription =
   (raw: RawClient["server.generate"]) => (input: ExperimentalGenerateTranscriptionInput) =>
     preserveEffect<ExperimentalGenerateTranscriptionOutput>()(
@@ -1130,6 +1148,7 @@ const adaptGroupExperimentalGenerate = (raw: RawClient["server.generate"]) => ({
   text: EndpointExperimentalGenerateText(raw),
   image: EndpointExperimentalGenerateImage(raw),
   speech: EndpointExperimentalGenerateSpeech(raw),
+  embedding: EndpointExperimentalGenerateEmbedding(raw),
   transcription: EndpointExperimentalGenerateTranscription(raw),
   video: { create: EndpointExperimentalGenerateVideoCreate(raw), get: EndpointExperimentalGenerateVideoGet(raw) },
   decisions: EndpointExperimentalGenerateDecisions(raw),

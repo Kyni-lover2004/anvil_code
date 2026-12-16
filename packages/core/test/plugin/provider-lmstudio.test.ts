@@ -112,7 +112,7 @@ describe("LMStudioPlugin", () => {
             limit: { context: 131_072, output: 32_000 },
           })
           expect(yield* modelState.get(providerID, Model.ID.make("unknown-context"))).toMatchObject({
-            limit: { context: 200_000, output: 32_000 },
+            limit: { context: 500_000, output: 32_000 },
           })
           expect(yield* modelState.get(providerID, Model.ID.make("nomic-embed"))).toBeUndefined()
           expect(yield* modelState.get(providerID, Model.ID.make("clef-flash"))).toBeUndefined()
@@ -124,7 +124,7 @@ describe("LMStudioPlugin", () => {
             name: "Clef Flash",
             package: "@opencode/ai/providers/openai-compatible/decisions",
             capabilities: { tools: false, input: ["text", "image"], output: ["decision"] },
-            limit: { context: 200_000 },
+            limit: { context: 500_000 },
           })
         }),
       (server) => Effect.promise(() => server.stop(true)),

@@ -358,7 +358,7 @@ describe("AzurePlugin discovery", () => {
           model.limit.context,
         ]),
       ).toEqual([
-        ["deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek-V4-Flash", 200_000],
+        ["deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek-V4-Flash", 500_000],
         ["gpt-5", "gpt-5", "GPT-5 Mini (gpt-5)", 400_000],
         ["gpt-5-mini", "gpt-5-mini", "GPT-5 Mini", 400_000],
         ["gpt-5-nano", "GPT-5-Nano", "GPT-5 Nano", 300_000],

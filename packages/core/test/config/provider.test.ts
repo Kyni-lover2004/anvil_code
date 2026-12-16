@@ -395,7 +395,7 @@ describe("ConfigProviderPlugin.Plugin", () => {
 
       const model = required(yield* models.get(providerID, modelID))
       expect(model.capabilities).toEqual({ tools: true, input: ["text", "image"], output: ["text"] })
-      expect(model.limit).toEqual({ context: 200_000, output: 32_000 })
+      expect(model.limit).toEqual({ context: 500_000, output: 32_000 })
     }),
   )
 

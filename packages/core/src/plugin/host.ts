@@ -303,6 +303,7 @@ export const makeFactory = Effect.fn("PluginHost.makeFactory")(function* (plugin
         image: generate.image,
         decisions: generate.decisions,
         transcription: generate.transcription,
+        embedding: generate.embedding,
       },
       artifact: {
         reload: artifacts.reload,

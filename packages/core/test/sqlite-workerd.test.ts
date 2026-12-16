@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { SqlError } from "effect/sql/SqlError"
 import { EffectDrizzleSqlite } from "@opencode/core/database/drizzle"
@@ -49,6 +49,35 @@ describe("sqlite.workerd", () => {
     expect(Array.from(result.rows[0].data)).toEqual([1, 2, 3])
     expect(result.values[0][0]).toBeInstanceOf(Uint8Array)
     expect(Array.from(result.values[0][0] as Uint8Array)).toEqual([1, 2, 3])
+  })
+
+  test("executeStream streams rows as records", async () => {
+    const rows = await run(
+      makeDurableObjectStorage(),
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE streamed (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`
+        yield* sql`INSERT INTO streamed (id, name) VALUES (${1}, ${"one"}), (${2}, ${"two"}), (${3}, ${"three"})`
+        const streamed = sql<{ id: number; name: string }>`SELECT id, name FROM streamed ORDER BY id`.stream
+        return yield* Stream.runCollect(streamed)
+      }),
+    )
+    expect(Array.from(rows)).toEqual([
+      { id: 1, name: "one" },
+      { id: 2, name: "two" },
+      { id: 3, name: "three" },
+    ])
+  })
+
+  test("executeStream fails with SqlError for invalid SQL", async () => {
+    const error = await run(
+      makeDurableObjectStorage(),
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        return yield* Stream.runCollect(sql`SELECT * FROM missing_table`.stream).pipe(Effect.flip)
+      }),
+    )
+    expect(error).toBeInstanceOf(SqlError)
   })
 
   test("withTransaction commits on success and rolls back on failure", async () => {
