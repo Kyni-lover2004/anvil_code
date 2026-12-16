@@ -11,6 +11,7 @@ import { ConfigCostLimit } from "./config/cost-limit.js"
 import { ConfigCommand } from "./config/command.js"
 import { ConfigExperimental } from "./config/experimental.js"
 import { ConfigFormatter } from "./config/formatter.js"
+import { ConfigHook } from "./config/hooks.js"
 import { ConfigIdentity } from "./config/identity.js"
 import { ConfigLSP } from "./config/lsp.js"
 import { ConfigMCP } from "./config/mcp.js"
@@ -108,6 +109,9 @@ export class Info extends Schema.Class<Info>("Config.Info")({
   }),
   commands: Schema.Record(Schema.String, ConfigCommand.Info).pipe(optional).annotate({
     description: "Named slash command definitions",
+  }),
+  hooks: Schema.Record(Schema.String, ConfigHook.Info).pipe(optional).annotate({
+    description: "Named shell hooks run at lifecycle events, keyed by hook ID",
   }),
   instructions: Schema.String.pipe(Schema.Array, optional).annotate({
     description: "Additional paths or URLs supplying ambient instructions",

@@ -61,6 +61,7 @@ import { InstructionDiscovery } from "./instruction-discovery.js"
 import { InstructionBuiltIns } from "./instructions/builtins.js"
 import { SessionInstructions } from "./session/instructions.js"
 import { McpTool } from "./tool/mcp.js"
+import { MarketplaceService } from "./marketplace/service.js"
 import { Tool } from "./tool.js"
 import { ToolOutput } from "./tool-output.js"
 import { Vcs } from "./vcs.js"
@@ -106,6 +107,7 @@ const nodes = [
   FileWrite.node,
   Formatter.node,
   Mcp.node,
+  MarketplaceService.node,
   Permission.node,
   Tool.node,
   CodeModeSnapshotSweep.node,

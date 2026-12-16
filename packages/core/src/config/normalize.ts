@@ -8,6 +8,7 @@ import { ConfigAgent } from "@opencode/schema/config/agent"
 import { ConfigCommand } from "@opencode/schema/config/command"
 import { ConfigCompaction } from "@opencode/schema/config/compaction"
 import { ConfigFormatter } from "@opencode/schema/config/formatter"
+import { ConfigHook } from "@opencode/schema/config/hooks"
 import { ConfigLSP } from "@opencode/schema/config/lsp"
 import { ConfigMedia } from "@opencode/schema/config/media"
 import { ConfigModel } from "@opencode/schema/config/model"
@@ -212,6 +213,8 @@ export function normalize(input: unknown): Result {
     encoded.plugins = [...legacyPlugins, ...nativePlugins]
 
   normalizeSkills(input, encoded, diagnostics)
+  const hooks = decodeMap(input.hooks, ConfigHook.Info, ["hooks"], diagnostics, decodeEncoded)
+  if (Object.keys(hooks).length || isRecord(input.hooks)) encoded.hooks = hooks
   normalizeMcp(input, encoded, diagnostics)
   normalizeCompaction(input, encoded, diagnostics)
   normalizePolicies(input, encoded, diagnostics)
