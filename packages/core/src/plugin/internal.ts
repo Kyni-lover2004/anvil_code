@@ -105,6 +105,7 @@ import { WaitTool } from "../tool/plugin/wait.js"
 import { SessionSearchTools } from "../tool/plugin/session-search.js"
 import { ShellTool } from "../tool/plugin/shell.js"
 import { SkillTool } from "../tool/plugin/skill.js"
+import { LearnTool } from "../tool/plugin/learn.js"
 import { SubagentTool } from "../tool/plugin/subagent.js"
 import { CodeModeAgentsPlugin } from "../tool/plugin/codemode-agents.js"
 import { CodeModeAgents } from "../codemode/agents.js"
@@ -125,6 +126,7 @@ import { CommandPlugin } from "./command.js"
 import { IdentityPlugin } from "./identity.js"
 import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
+import { MemoryPlugin } from "./memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { ModelsDevPlugin } from "./models-dev.js"
@@ -280,6 +282,7 @@ const pre = [
   SessionSearchTools.Plugin,
   ShellTool.Plugin,
   SkillTool.Plugin,
+  LearnTool.Plugin,
   SubagentTool.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
@@ -291,6 +294,7 @@ const pre = [
 
 const post = [
   ConfigInstructionPlugin.Plugin,
+  MemoryPlugin.Plugin,
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,
