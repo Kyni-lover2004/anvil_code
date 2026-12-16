@@ -109,6 +109,13 @@ actions.run = async function (env, sid, doc, path, action, after) {
 };
 
 function button(env, opts) {
+    const children = [
+        ui.icon(opts.icon, { size: 13, color: opts.disabled ? "icon-weak" : "icon-base" }),
+        ui.text(opts.text, { size: 12, weight: "medium", lineHeight: 15, color: "text-chrome", noWrap: true }),
+    ];
+    if (opts.command) {
+        children.push(ui.keybind({ command: opts.command }));
+    }
     return ui.row(
         {
             key: opts.key,
@@ -129,15 +136,13 @@ function button(env, opts) {
             disabled: opts.disabled,
             onPress: opts.disabled ? undefined : opts.onPress,
         },
-        [
-            ui.icon(opts.icon, { size: 13, color: opts.disabled ? "icon-weak" : "icon-base" }),
-            ui.text(opts.text, { size: 12, weight: "medium", lineHeight: 15, color: "text-chrome", noWrap: true }),
-        ]
+        children
     );
 }
 
 // The Keep / Undo buttons for file `path` in session `sid`, or null without a file.
-actions.controls = function (env, sid, doc, path, after) {
+// `showKeys` adds the commands' keycaps in the wide toolbar; the narrow header leaves them out.
+actions.controls = function (env, sid, doc, path, after, showKeys) {
     if (path == null || path === "") {
         return null;
     }
@@ -147,6 +152,7 @@ actions.controls = function (env, sid, doc, path, after) {
         icon: "check",
         text: env.I18n.T("rune.review.keep"),
         label: env.I18n.T("rune.review.keepFile"),
+        command: showKeys ? "review.keep" : undefined,
         disabled: busy,
         onPress: async () => {
             await actions.run(env, sid, doc, path, "keep", after);
@@ -157,6 +163,7 @@ actions.controls = function (env, sid, doc, path, after) {
         icon: "close",
         text: env.I18n.T("rune.review.undo"),
         label: env.I18n.T("rune.review.undoFile"),
+        command: showKeys ? "review.undo" : undefined,
         disabled: busy,
         onPress: async () => {
             await actions.run(env, sid, doc, path, "undo", after);

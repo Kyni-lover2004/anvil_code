@@ -13,7 +13,7 @@ use opencode_kit::servers::ServerKey;
 use rune::Tracked;
 
 use crate::App;
-use crate::inbox_model::{Entry, RECENT_LIMIT, Sections};
+use crate::inbox_model::{Entry, InboxStatus, RECENT_LIMIT, Sections};
 
 /// Which of the inbox's groups a row is in, in the order they show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -531,5 +531,52 @@ impl App {
         self.inbox_archived().iter().map(|a| (&a.id, &a.title, a.archived())).for_each(|a| a.hash(&mut h));
         inbox.other_servers_hash(&mut h);
         h.finish()
+    }
+
+    /// Root sessions waiting on a person and runs working across listed servers, cached while the
+    /// inbox's route-independent inputs hold, for the sidebar's command-center badge.
+    pub fn inbox_attention_counts(&self) -> (usize, usize) {
+        thread_local! {
+            static ATTENTION: Cell<Option<(u64, usize, usize)>> = const { Cell::new(None) };
+        }
+        let key = self.inbox_entries_key();
+        if let Some((k, waiting, working)) = ATTENTION.with(Cell::get)
+            && k == key
+        {
+            return (waiting, working);
+        }
+        let (mut waiting, mut working) = (0, 0);
+        let here = crate::servers::runtime::active(self);
+        if !crate::servers::registry::is_hidden(self, here) {
+            let sessions = rune::Tracked::untracked(&self.sessions);
+            for session in sessions
+                .iter()
+                .filter(|s| s.parent.is_none())
+                .chain(self.inbox_archived().iter().filter(|a| self.session_untracked(&a.id).is_none()))
+            {
+                match self.inbox_status(session).0 {
+                    InboxStatus::Approval | InboxStatus::Input => waiting += 1,
+                    InboxStatus::Working => working += 1,
+                    _ => {}
+                }
+            }
+        }
+        let listed = crate::servers::runtime::listed();
+        let shown = |key: &ServerKey| {
+            key != here
+                && !crate::servers::registry::is_hidden(self, key)
+                && listed.iter().any(|l| l.key == *key && !l.signed_out)
+        };
+        for (_, rows) in self.sidebar_inbox.servers.iter().filter(|(key, _)| shown(key)) {
+            for row in rows.iter() {
+                match row.status {
+                    InboxStatus::Approval | InboxStatus::Input => waiting += 1,
+                    InboxStatus::Working => working += 1,
+                    _ => {}
+                }
+            }
+        }
+        ATTENTION.with(|c| c.set(Some((key, waiting, working))));
+        (waiting, working)
     }
 }

@@ -634,7 +634,7 @@ function toolbar(env, view, sid, doc, order, active, opened, treeVer, side, comp
                     panel.focus(env, sid, rest[Math.min(at, rest.length - 1)]);
                 }
             };
-            const fileActions = actions.controls(env, sid, doc, active, after);
+            const fileActions = actions.controls(env, sid, doc, active, after, true);
             if (fileActions != null) {
                 segments.push(fileActions);
             }

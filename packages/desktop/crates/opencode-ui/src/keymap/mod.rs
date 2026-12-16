@@ -129,6 +129,7 @@ pub enum Bind {
     SettingsSearch,
     PromptModeToggle,
     GroupTabs,
+    CommandCenter,
 }
 
 /// Settings > Shortcuts' groups (Desktop's `CommandSection`).
@@ -323,6 +324,8 @@ fn table() -> Vec<Binding> {
         row(PromptModeToggle, "prompt.mode.toggle", key!("command.prompt.mode.toggle"), Prompt, on("mod+shift+x")),
         // Experimental › Sidebar sections: gather selected side tabs into a new section.
         hidden(GroupTabs, "sidebar.sections.new", key!("rune.sections.new"), Navigation, on("mod+g")),
+        // The agent command center dialog (`session/command_center.rs`).
+        row(CommandCenter, "command_center", key!("rune.commandCenter.title"), Session, on("mod+shift+k")),
     ];
     assert!(rows.iter().enumerate().all(|(i, r)| r.bind as usize == i), "keymap rows follow `Bind`'s order");
     rows

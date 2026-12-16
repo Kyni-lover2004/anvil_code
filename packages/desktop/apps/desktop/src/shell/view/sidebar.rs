@@ -5,6 +5,7 @@ use rune_kit::headless::split_drag::{
 use rune_kit::shell::TabOrientation;
 
 use super::*;
+use crate::command_center::CommandCenterHost as _;
 use crate::layout_state::SidebarPeekState;
 use opencode_i18n::t;
 
@@ -54,7 +55,7 @@ pub(super) const FADE_FLOOR: f32 = 0.5;
 /// Home, Search sessions and New session (`data-titlebar-tab-action`): 28pt rows, `px-2 gap-2`,
 /// faint until hovered or pressed, their keys as keycap chips at the row's end on hover or
 /// keyboard focus (`titlebar.tsx` SidebarAction, `recently-closed-tabs-menu.tsx`).
-pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool) -> El {
+pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, keys: Vec<String>, pressed: bool, counts: (usize, usize)) -> El {
     let ink = if pressed { p.text } else { p.faint };
     // `text-[13px] leading-[var(--line-height-compact)]` (no negative tracking), `min-w-0 truncate`.
     let name = || text(label).font(TextStyle::new(13.0, 440.0).lh(16.0)).color(ink).group_color(p.text).truncate();
@@ -75,14 +76,24 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
         .hover_motion(INSTANT, INSTANT)
         .child(icon(glyph, 16.0).color(ink).group_color(p.text));
     let r = if pressed { r.fill(p.pressed) } else { r };
+    let badge = match counts {
+        (waiting, _) if waiting > 0 => Some(count_badge(p, waiting, true)),
+        (0, working) if working > 0 => Some(count_badge(p, working, false)),
+        _ => None,
+    };
     if keys.is_empty() {
-        return r.child(name());
+        let r = r.child(name());
+        return match badge {
+            Some(b) => r.child(b),
+            None => r,
+        };
     }
     // `ms-auto hidden shrink-0 group-hover:block group-focus-visible:block`: the keys take room
     // only while they show, and the label shortens for them. A group's styles paint and lay
-    // nothing out, so the row holds both layouts and shows one.
+    // nothing out, so the row holds both layouts and shows one. The badge stays in flow, after
+    // the label, so the hover keys stop short of it and it shows at rest too.
     let whole = Some(0.0);
-    r.child(
+    let r = r.child(
         el().key("name")
             .grow(1.0)
             .min_w(0.0)
@@ -101,7 +112,19 @@ pub(super) fn action_row(p: &Pal, key: &str, glyph: &'static Icon, label: &str, 
                     .child(row().grow(1.0).min_w(0.0).h(28.0).center_y().child(name()))
                     .child(row().key("hint").h(28.0).center_y().child(opencode_ui::keycap::chord(p, &keys, opencode_ui::keycap::Size::Md, opencode_ui::keycap::Tone::Selected))),
             ),
-    )
+    );
+    match badge {
+        Some(b) => r.child(b),
+        None => r,
+    }
+}
+
+/// The command center row's count pill: waiting sessions on the accent, working runs muted.
+fn count_badge(p: &Pal, n: usize, waiting: bool) -> El {
+    let (fill, color) = if waiting { (p.bg_accent, Color::WHITE) } else { (p.layer2, p.muted) };
+    let shown = if n > 99 { "99+".to_owned() } else { n.to_string() };
+    row().key("badge").h(18.0).min_w(18.0).px(5.0).center().radius(9.0).fill(fill).a11y_hidden()
+        .child(text(shown).font(TextStyle::new(11.0, 560.0).lh(14.0).features("\"tnum\"")).color(color))
 }
 
 /// The docked sidebar: its aside's width moves the panel's edge while its contents keep their
@@ -316,6 +339,7 @@ pub(super) fn region_inputs(s: &App, p: &Pal) -> impl std::hash::Hash {
         crate::keymap::overrides::version(),
         sidebar_sessions_stamp(s),
         super::inbox::restore_stamp(s),
+        (s.command_center().is_open(), s.inbox_attention_counts()),
         (
             crate::servers::runtime::servers_semantic_digest(),
             crate::servers::runtime::snaps_digest(s),
@@ -358,19 +382,21 @@ fn contents(s: &App, p: &Pal, top: f32, peek_shown: bool, inputs: impl std::hash
         let automations_open = *route == Route::Automations && !settings_open;
         let nav_proto = s.settings.navigation_prototype();
         let proj_nav = s.project_navigation();
+        let command_center_open = s.command_center().is_open();
+        let counts = s.inbox_attention_counts();
         let actions_inputs = (
             (p.theme, p.generation, p.dark, p.forced, p.readable, opencode_ui::readability::stamp()),
             opencode_i18n::locale().id(),
             session_view::scroller::device_scale().to_bits(),
             crate::keymap::overrides::version(),
-            (home, automations_open, settings_open, nav_proto, proj_nav),
+            (home, automations_open, settings_open, nav_proto, proj_nav, command_center_open, counts),
         );
         rune::region_with("sidebar-actions", actions_inputs, || {
             col()
                 .key("sidebar-actions")
                 .w_full()
                 .gap(3.0)
-                .children(actions(p, home, automations_open, settings_open, nav_proto, proj_nav))
+                .children(actions(p, home, automations_open, settings_open, nav_proto, proj_nav, command_center_open, counts))
         })
     });
     let header_slots = crate::plugin_host::sidebar_header_slots(s, p);
@@ -450,22 +476,22 @@ fn native_header(s: &App, p: &Pal, lights_end: f32, header_slots: Vec<El>) -> El
 
 /// Home, Search sessions and New session; Customize trades Home for Settings at the end;
 /// Consolidated lists New session, Sessions and Settings (`titlebar.tsx`, #64668).
-fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav_proto: bool, proj_nav: bool) -> Vec<El> {
-    let new = || action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false)
+fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav_proto: bool, proj_nav: bool, command_center_open: bool, counts: (usize, usize)) -> Vec<El> {
+    let new = || action_row(p, "new", &ic::EDIT, t!("command.session.new"), crate::keymap::Bind::TabNew.keycaps(), false, (0, 0))
         .matched(super::titlebar::NAV_NEW).matched_crop().motion(GLIDE)
         .preserve_focus_on_press(true)
         .on_press(|s: &mut App, tx: &mut Tx| s.new_session(tx))
         .on_secondary_press(|s: &mut App, press, tx| crate::recently_closed::open(s, press, tx));
     let home_row = || {
         let label = if nav_proto { t!("sidebar.sessions") } else { t!("home.title") };
-        action_row(p, "home", &pinned_area::SESSIONS_STACK, label, crate::keymap::Bind::Home.keycaps(), home)
+        action_row(p, "home", &pinned_area::SESSIONS_STACK, label, crate::keymap::Bind::Home.keycaps(), home, (0, 0))
             .matched(super::titlebar::NAV_HOME).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| {
                 s.toggle_home(tx);
             })
     };
     let search = || {
-        action_row(p, "search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), crate::keymap::Bind::SessionSearch.keycaps(), false)
+        action_row(p, "search", &ic::MAGNIFYING_GLASS, t!("command.session.search"), crate::keymap::Bind::SessionSearch.keycaps(), false, (0, 0))
             .matched(super::titlebar::NAV_SEARCH).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| {
                 s.close_settings();
@@ -473,17 +499,17 @@ fn actions(p: &Pal, home: bool, automations_open: bool, settings_open: bool, nav
             })
     };
     let settings = || {
-        action_row(p, "sidebar-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), crate::keymap::Bind::Settings.keycaps(), settings_open)
+        action_row(p, "sidebar-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), crate::keymap::Bind::Settings.keycaps(), settings_open, (0, 0))
             .on_press(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx))
     };
     // No active count on the Automations sidebar item (`packages/app/src/shell/titlebar/titlebar.tsx:535`, `opencode#67187`).
     let automations = || {
-        action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
+        action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open, (0, 0))
             .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
     let command_center = || {
-        action_row(p, "sidebar-command-center", &ic::DOT_GRID, t!("rune.commandCenter.title"), vec![], false)
+        action_row(p, "sidebar-command-center", &ic::DOT_GRID, t!("rune.commandCenter.title"), crate::keymap::Bind::CommandCenter.keycaps(), command_center_open, counts)
             .on_press(|s: &mut App, tx: &mut Tx| s.toggle_command_center(tx))
     };
     let mut out = Vec::with_capacity(5);

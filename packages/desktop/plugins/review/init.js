@@ -136,6 +136,84 @@ module.exports = plugin.defineWindow((ctx) => {
         },
     });
 
+    // The routed session's open Review tab: its active changed file, if any, and the remaining
+    // files in order for keeping that file and stepping to the next one.
+    function reviewTarget(sid) {
+        if (sid == null || Layout.PanelState(TAB, sid) === "closed") {
+            return null;
+        }
+        const p = getPanel();
+        const doc = p.doc(env, sid);
+        const active = doc.Active();
+        if (active == null || active === "") {
+            return null;
+        }
+        const order = getActions().allowed(env, sid, p.cachedTree(env, sid).order);
+        if (order.indexOf(active) === -1) {
+            return null;
+        }
+        return { p, doc, active, order };
+    }
+
+    function runReviewAction(action) {
+        const session = Sessions.Routed();
+        const sid = session != null ? session.id : null;
+        const target = reviewTarget(sid);
+        if (target == null) {
+            return false;
+        }
+        const a = getActions();
+        if (a.pending(env, sid, target.active, action)) {
+            return false;
+        }
+        const after = action !== "keep" ? null : () => {
+            if (!a.isKept(env, sid, target.active)) {
+                return;
+            }
+            const rest = a.allowed(env, sid, target.p.cachedTree(env, sid).order);
+            if (rest.length > 0) {
+                const at = Math.max(0, target.order.indexOf(target.active));
+                target.p.focus(env, sid, rest[Math.min(at, rest.length - 1)]);
+            }
+        };
+        a.run(env, sid, target.doc, target.active, action, after);
+        return null;
+    }
+
+    function editableTarget() {
+        const session = Sessions.Routed();
+        const sid = session != null ? session.id : null;
+        return reviewTarget(sid);
+    }
+
+    ctx.AddCommand({
+        id: "keep",
+        title: I18n.T("rune.review.keepFile"),
+        group: I18n.T("command.category.view"),
+        section: "session",
+        bind: "mod+alt+k",
+        editable: true,
+        requiresSession: true,
+        enabled: () => editableTarget() != null,
+        run() {
+            return runReviewAction("keep");
+        },
+    });
+
+    ctx.AddCommand({
+        id: "undo",
+        title: I18n.T("rune.review.undoFile"),
+        group: I18n.T("command.category.view"),
+        section: "session",
+        bind: "mod+alt+u",
+        editable: true,
+        requiresSession: true,
+        enabled: () => editableTarget() != null,
+        run() {
+            return runReviewAction("undo");
+        },
+    });
+
     // The + menu's and New tab's Review row (order 10), its count of changed files once there are
     // any; New tab leaves it out while the strip holds the tab.
     ctx.AddMenuItem({

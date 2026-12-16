@@ -249,6 +249,7 @@ impl Feature<App> for CommandCenterFeature {
                 crate::commands::order::COMMAND_CENTER,
                 |s, tx| s.toggle_command_center(tx),
             )
+            .bind_id(crate::keymap::Bind::CommandCenter.id())
             .describe(opencode_i18n::key!("rune.commandCenter.description"))
             .section("session"),
         );

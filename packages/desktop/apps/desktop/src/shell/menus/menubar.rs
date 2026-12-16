@@ -248,6 +248,7 @@ fn resolve_native_after(
         ("view", "toggle-full-screen") => "View/ToggleFullScreen",
         ("go", "previous-session") => "Go/PreviousSession",
         ("go", "next-session") => "Go/NextSession",
+        ("go", "command-center") => "Go/CommandCenter",
         ("help", "documentation") => "Help/Documentation",
         ("help", "support-forum") => "Help/SupportForum",
         ("help", "export-logs") => "Help/ExportLogs",
@@ -318,6 +319,8 @@ fn go() -> Vec<MenuItem<App>> {
         MenuItem::separator().menu("Go"),
         keyed(act_item(m, "Go/PreviousSession", t!("desktop.menu.previousSession"), Act::PreviousSession), Bind::SessionPrev).keys_first(),
         keyed(act_item(m, "Go/NextSession", t!("desktop.menu.nextSession"), Act::NextSession), Bind::SessionNext).keys_first(),
+        MenuItem::separator().menu("Go"),
+        keyed(act_item(m, "Go/CommandCenter", t!("rune.commandCenter.title"), Act::CommandCenter), Bind::CommandCenter).keys_first(),
     ]
 }
 

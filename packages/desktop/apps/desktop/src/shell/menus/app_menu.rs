@@ -50,6 +50,7 @@ pub(crate) enum Act {
     Forward,
     PreviousSession,
     NextSession,
+    CommandCenter,
     Minimize,
     Maximize,
     ExportLogs,
@@ -127,6 +128,8 @@ const MENUS: [(&str, opencode_i18n::Key, &[Row]); 6] = [
         None,
         it(opencode_i18n::key!("desktop.menu.previousSession"), Act::PreviousSession, Keys::Command(Bind::SessionPrev)),
         it(opencode_i18n::key!("desktop.menu.nextSession"), Act::NextSession, Keys::Command(Bind::SessionNext)),
+        None,
+        it(opencode_i18n::key!("rune.commandCenter.title"), Act::CommandCenter, Keys::Command(Bind::CommandCenter)),
     ]),
     ("Window", opencode_i18n::key!("desktop.menu.window"), &[
         it(opencode_i18n::key!("desktop.menu.minimize"), Act::Minimize, Keys::None),
@@ -288,6 +291,7 @@ fn act_slug(act: Act) -> &'static str {
         Act::Forward => "forward",
         Act::PreviousSession => "previous-session",
         Act::NextSession => "next-session",
+        Act::CommandCenter => "command-center",
         Act::Minimize => "minimize",
         Act::Maximize => "maximize",
         Act::ExportLogs => "export-logs",
@@ -410,6 +414,7 @@ pub(crate) fn run(s: &mut App, act: Act, tx: &mut Tx) {
         }
         Act::PreviousSession => s.select_adjacent(-1, tx),
         Act::NextSession => s.select_adjacent(1, tx),
+        Act::CommandCenter => s.toggle_command_center(tx),
         Act::Minimize => tx.minimize(),
         Act::Maximize => tx.toggle_maximized(),
         Act::ExportLogs => s.export_logs(),
