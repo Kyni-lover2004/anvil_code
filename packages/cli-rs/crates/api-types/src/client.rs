@@ -350,6 +350,9 @@ pub fn session_revert_stage(input: &SessionRevertStageInput) -> Call<SessionReve
     call.path = format!("/api/session/{}/revert/stage", call.param(&input.session_id));
     call.object();
     call.field("messageID", &input.message_id);
+    if let Some(value) = &input.mode {
+        call.field("mode", value);
+    }
     if let Some(value) = &input.files {
         call.field("files", value);
     }
@@ -367,6 +370,19 @@ pub fn session_revert_clear(input: &SessionRevertClearInput) -> Call<()> {
 pub fn session_revert_commit(input: &SessionRevertCommitInput) -> Call<()> {
     let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404, 409]);
     call.path = format!("/api/session/{}/revert/commit", call.param(&input.session_id));
+    call
+}
+
+/// `POST /api/session/:sessionID/revert/file` (`revert.file`)
+pub fn session_revert_file(input: &SessionRevertFileInput) -> Call<()> {
+    let mut call = Call::new("POST", String::new(), Reply::Empty, 204, &[400, 401, 404, 409, 500]);
+    call.path = format!("/api/session/{}/revert/file", call.param(&input.session_id));
+    call.object();
+    call.field("path", &input.path);
+    call.field("action", &input.action);
+    if let Some(value) = &input.message_id {
+        call.field("messageID", value);
+    }
     call
 }
 
@@ -764,6 +780,29 @@ pub fn experimental_generate_speech(input: &ExperimentalGenerateSpeechInput) -> 
     }
     if let Some(value) = &input.instructions {
         call.field("instructions", value);
+    }
+    call
+}
+
+/// `POST /api/experimental/generate/embedding` (`embedding`)
+pub fn experimental_generate_embedding(
+    input: &ExperimentalGenerateEmbeddingInput,
+) -> Call<ExperimentalGenerateEmbeddingOutput> {
+    let mut call = Call::new(
+        "POST",
+        "/api/experimental/generate/embedding".to_owned(),
+        Reply::Data,
+        200,
+        &[400, 401, 404, 422, 502, 503],
+    );
+    call.object();
+    call.field("model", &input.model);
+    call.field("values", &input.values);
+    if let Some(value) = &input.dimensions {
+        call.field("dimensions", value);
+    }
+    if let Some(value) = &input.input_type {
+        call.field("inputType", value);
     }
     call
 }
@@ -2492,6 +2531,12 @@ pub fn websearch_query(input: &WebsearchQueryInput) -> Call<WebsearchQueryOutput
     if let Some(value) = &input.provider_id {
         call.field("providerID", value);
     }
+    if let Some(value) = &input.allowed_domains {
+        call.field("allowedDomains", value);
+    }
+    if let Some(value) = &input.blocked_domains {
+        call.field("blockedDomains", value);
+    }
     call
 }
 
@@ -2709,6 +2754,7 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             Ok(session_revert_stage(&SessionRevertStageInput {
                 session_id: field(input, "sessionID")?,
                 message_id: field(input, "messageID")?,
+                mode: field(input, "mode")?,
                 files: field(input, "files")?,
             })
             .cast())
@@ -2718,6 +2764,15 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
         })()),
         "session.revert.commit" => Some((|| {
             Ok(session_revert_commit(&SessionRevertCommitInput { session_id: field(input, "sessionID")? }).cast())
+        })()),
+        "session.revert.file" => Some((|| {
+            Ok(session_revert_file(&SessionRevertFileInput {
+                session_id: field(input, "sessionID")?,
+                path: field(input, "path")?,
+                action: field(input, "action")?,
+                message_id: field(input, "messageID")?,
+            })
+            .cast())
         })()),
         "session.context" => {
             Some((|| Ok(session_context(&SessionContextInput { session_id: field(input, "sessionID")? }).cast()))())
@@ -2948,6 +3003,15 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 speed: field(input, "speed")?,
                 language: field(input, "language")?,
                 instructions: field(input, "instructions")?,
+            })
+            .cast())
+        })()),
+        "experimental.generate.embedding" => Some((|| {
+            Ok(experimental_generate_embedding(&ExperimentalGenerateEmbeddingInput {
+                model: field(input, "model")?,
+                values: field(input, "values")?,
+                dimensions: field(input, "dimensions")?,
+                input_type: field(input, "inputType")?,
             })
             .cast())
         })()),
@@ -3804,6 +3868,8 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
                 location: field(input, "location")?,
                 query: field(input, "query")?,
                 provider_id: field(input, "providerID")?,
+                allowed_domains: field(input, "allowedDomains")?,
+                blocked_domains: field(input, "blockedDomains")?,
             })
             .cast())
         })()),

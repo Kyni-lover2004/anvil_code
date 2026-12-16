@@ -13,9 +13,9 @@ use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use super::lenient::{Atom, KeyStr, drain_seq, lenient_arms, map_visitor, seq_visitor};
 use crate::model::intern::intern_model_parts_opt;
 use crate::model::{
-    BrowserGrant, InternedDir, ModelRef, OptInternedStr, OptParentId, OptTimestamp, SessionCold,
-    SessionInfo, SessionOutcome, SharedStr, intern_agent_opt, intern_directory, intern_parent_opt,
-    intern_project,
+    BrowserGrant, InternedDir, ModelRef, OptInternedStr, OptParentId, OptTimestamp, RevertMode,
+    SessionCold, SessionInfo, SessionOutcome, SharedStr, intern_agent_opt, intern_directory,
+    intern_parent_opt, intern_project,
 };
 
 #[inline]
@@ -53,19 +53,29 @@ map_visitor!('de, WireLocation, WireLocation(InternedDir::EMPTY), |map| {
     Ok(WireLocation(dir))
 });
 
-#[derive(Default)]
-struct WireRevert(Option<Box<str>>);
+struct WireRevert {
+    message_id: Option<Box<str>>,
+    mode: RevertMode,
+}
 
-map_visitor!('de, WireRevert, WireRevert(None), |map| {
-    let mut message_id = None;
+impl Default for WireRevert {
+    fn default() -> Self {
+        Self { message_id: None, mode: RevertMode::Both }
+    }
+}
+
+map_visitor!('de, WireRevert, WireRevert::default(), |map| {
+    let mut out = WireRevert::default();
     while let Some(k) = map.next_key::<KeyStr<'de>>()? {
-        if &*k == "messageID" {
-            message_id = map.next_value::<Atom<'de>>()?.into_boxed_str();
-        } else {
-            map.next_value::<IgnoredAny>()?;
+        match &*k {
+            "messageID" => out.message_id = map.next_value::<Atom<'de>>()?.into_boxed_str(),
+            "mode" => out.mode = RevertMode::parse(map.next_value::<Atom<'de>>()?.as_str()),
+            _ => {
+                map.next_value::<IgnoredAny>()?;
+            }
         }
     }
-    Ok(WireRevert(message_id))
+    Ok(out)
 });
 
 #[derive(Default)]
@@ -192,6 +202,7 @@ struct SessionFields {
     outcome: SessionOutcome,
     custom_outcome: Option<Box<str>>,
     revert: Option<Box<str>>,
+    revert_mode: RevertMode,
     browser: BrowserGrant,
 }
 
@@ -210,6 +221,7 @@ impl Default for SessionFields {
             outcome: SessionOutcome::None,
             custom_outcome: None,
             revert: None,
+            revert_mode: RevertMode::Both,
             browser: BrowserGrant::Free,
         }
     }
@@ -260,7 +272,9 @@ impl SessionFields {
                 self.custom_outcome = custom;
             }
             "revert" => {
-                self.revert = map.next_value::<WireRevert>()?.0;
+                let revert = map.next_value::<WireRevert>()?;
+                self.revert = revert.message_id;
+                self.revert_mode = revert.mode;
             }
             "metadata" => {
                 map.next_value::<IgnoredAny>()?;
@@ -291,7 +305,7 @@ impl SessionFields {
             agent: self.agent,
             created: self.time.created,
             outcome: self.outcome,
-            cold: SessionCold::pack(self.revert, self.custom_outcome, self.time.archived),
+            cold: SessionCold::pack_with_mode(self.revert, self.revert_mode, self.custom_outcome, self.time.archived),
             browser: self.browser,
         }
     }

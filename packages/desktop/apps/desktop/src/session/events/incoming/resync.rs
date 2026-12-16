@@ -22,7 +22,7 @@ pub(super) use self::machine::PollAction;
 const MAX_BASELINE: usize = 256;
 const RESYNC_TIMEOUT_WAKE_KEY: WakeKey = WakeKey::new(0x7265_7379_6e63_746f);
 
-pub(super) type ResidentMeta = (String, i64, OptTimestamp, OptTimestamp, Option<String>);
+pub(super) type ResidentMeta = (String, i64, OptTimestamp, OptTimestamp, Option<String>, opencode_kit::model::RevertMode);
 pub(super) type StreamCatchUp = machine::State<GapBaseline>;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -608,7 +608,7 @@ pub(super) fn snapshot_resident_meta(s: &App) -> Vec<ResidentMeta> {
         .filter(|sid| open != Some(sid.as_str()))
         .filter_map(|sid| {
             let i = s.session_untracked(sid)?;
-            Some((sid.clone(), i.updated, i.idle, i.busy, i.revert().map(str::to_owned)))
+            Some((sid.clone(), i.updated, i.idle, i.busy, i.revert().map(str::to_owned), i.revert_mode()))
         })
         .collect()
 }
@@ -616,9 +616,13 @@ pub(super) fn snapshot_resident_meta(s: &App) -> Vec<ResidentMeta> {
 pub(super) fn on_sessions_landed(s: &mut App, pre_list: &[ResidentMeta], epoch: u64, tx: &mut Tx) {
     let to_reload: Vec<String> = pre_list
         .iter()
-        .filter_map(|(sid, updated, idle, busy, revert)| {
+        .filter_map(|(sid, updated, idle, busy, revert, mode)| {
             let i = s.session_untracked(sid)?;
-            (i.updated != *updated || i.idle != *idle || i.busy != *busy || i.revert() != revert.as_deref())
+            (i.updated != *updated
+                || i.idle != *idle
+                || i.busy != *busy
+                || i.revert() != revert.as_deref()
+                || i.revert_mode() != *mode)
                 .then(|| sid.clone())
         })
         .collect();

@@ -498,6 +498,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
           yield* Effect.log("session.revert.stage", {
             sessionID: ctx.params.sessionID,
             messageID: ctx.payload.messageID,
+            mode: ctx.payload.mode,
             files: ctx.payload.files,
           })
           return {
@@ -538,6 +539,29 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
               Effect.catchTag("Session.NotFoundError", missingSession),
               Effect.catchTag("Session.BusyError", busySession),
             )
+          return HttpApiSchema.NoContent.make()
+        }),
+      )
+      .handle(
+        "session.revert.file",
+        Effect.fnUntraced(function* (ctx) {
+          yield* Effect.log("session.revert.file", {
+            sessionID: ctx.params.sessionID,
+            path: ctx.payload.path,
+            action: ctx.payload.action,
+            messageID: ctx.payload.messageID,
+          })
+          yield* session.revert.file({ ...ctx.params, ...ctx.payload }).pipe(
+            Effect.catchTag("Session.NotFoundError", missingSession),
+            Effect.catchTag("Session.MessageNotFoundError", missingMessage),
+            Effect.catchTag("Session.BusyError", busySession),
+            Effect.catchTag(
+              "Session.TurnRangeError",
+              (error) => new InvalidRequestError({ message: error.message, field: error.field }),
+            ),
+            Effect.catchTag("Snapshot.Error", failedSnapshot("apply session revert file", ctx.params.sessionID)),
+            locationErrors,
+          )
           return HttpApiSchema.NoContent.make()
         }),
       )

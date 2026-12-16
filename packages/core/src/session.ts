@@ -272,6 +272,7 @@ export interface Interface {
     readonly stage: (input: {
       sessionID: SessionSchema.ID
       messageID: SessionMessage.ID
+      mode?: SessionSchema.RevertMode
       files?: boolean
     }) => Effect.Effect<
       SessionSchema.Revert,
@@ -281,6 +282,20 @@ export interface Interface {
       sessionID: SessionSchema.ID,
     ) => Effect.Effect<void, NotFoundError | BusyError | Snapshot.Error | FileSystem.DirectoryNotFoundError>
     readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | BusyError>
+    readonly file: (input: {
+      sessionID: SessionSchema.ID
+      path: RelativePath
+      action: "keep" | "undo"
+      messageID?: SessionMessage.ID
+    }) => Effect.Effect<
+      void,
+      | NotFoundError
+      | BusyError
+      | MessageNotFoundError
+      | TurnRangeError
+      | Snapshot.Error
+      | FileSystem.DirectoryNotFoundError
+    >
   }
 }
 
@@ -596,6 +611,7 @@ const layer = Layer.effect(
         stage: (input) =>
           sessions.operations.revert.stage(input.sessionID, {
             messageID: input.messageID,
+            mode: input.mode,
             files: input.files,
             beforeRestore: Effect.gen(function* () {
               const active = new Set(repl.activeRuns(input.sessionID))
@@ -613,6 +629,17 @@ const layer = Layer.effect(
           }),
         clear: sessions.operations.revert.clear,
         commit: sessions.operations.revert.commit,
+        file: Effect.fn("Session.revert.file")(function* (input) {
+          const session = yield* result.get(input.sessionID)
+          if (input.action === "keep") return
+          if (yield* execution.isActive(input.sessionID)) return yield* new BusyError({ sessionID: input.sessionID })
+          yield* SessionDiff.restoreFile(db, locations, {
+            session,
+            active: false,
+            path: input.path,
+            messageID: input.messageID,
+          })
+        }),
       },
     })
 

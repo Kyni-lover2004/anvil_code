@@ -59,6 +59,8 @@ import type {
   SessionRevertClearOutput,
   SessionRevertCommitInput,
   SessionRevertCommitOutput,
+  SessionRevertFileInput,
+  SessionRevertFileOutput,
   SessionContextInput,
   SessionContextOutput,
   SessionDiffInput,
@@ -687,7 +689,7 @@ const EndpointSessionRevertStage = (raw: RawClient["server.session"]) => (input:
   preserveEffect<SessionRevertStageOutput>()(
     raw["session.revert.stage"]({
       params: { sessionID: input["sessionID"] },
-      payload: { messageID: input["messageID"], files: input["files"] },
+      payload: { messageID: input["messageID"], mode: input["mode"], files: input["files"] },
     }).pipe(
       Effect.mapError(mapClientError),
       Effect.map((value) => value.data),
@@ -702,6 +704,14 @@ const EndpointSessionRevertClear = (raw: RawClient["server.session"]) => (input:
 const EndpointSessionRevertCommit = (raw: RawClient["server.session"]) => (input: SessionRevertCommitInput) =>
   preserveEffect<SessionRevertCommitOutput>()(
     raw["session.revert.commit"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
+  )
+
+const EndpointSessionRevertFile = (raw: RawClient["server.session"]) => (input: SessionRevertFileInput) =>
+  preserveEffect<SessionRevertFileOutput>()(
+    raw["session.revert.file"]({
+      params: { sessionID: input["sessionID"] },
+      payload: { path: input["path"], action: input["action"], messageID: input["messageID"] },
+    }).pipe(Effect.mapError(mapClientError)),
   )
 
 const EndpointSessionContext = (raw: RawClient["server.session"]) => (input: SessionContextInput) =>
@@ -852,6 +862,7 @@ const adaptGroupSession = (raw: RawClient["server.session"]) => ({
     stage: EndpointSessionRevertStage(raw),
     clear: EndpointSessionRevertClear(raw),
     commit: EndpointSessionRevertCommit(raw),
+    file: EndpointSessionRevertFile(raw),
   },
   context: EndpointSessionContext(raw),
   diff: EndpointSessionDiff(raw),

@@ -3011,6 +3011,17 @@
                   "messageID": {
                     "$ref": "#/components/schemas/Session.Message.ID"
                   },
+                  "mode": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.RevertMode"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What to rewind: both (default), code (files only), or conversation (messages only)."
+                  },
                   "files": {
                     "anyOf": [
                       {
@@ -3019,7 +3030,8 @@
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "Legacy alias: false selects conversation-only when mode is omitted."
                   }
                 },
                 "required": ["messageID"],
@@ -3172,6 +3184,121 @@
           }
         },
         "summary": "Commit staged revert"
+      }
+    },
+    "/api/session/{sessionID}/revert/file": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "session.revert.file",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "MessageNotFoundError | SessionNotFoundError | LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SessionBusyError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionBusyErrorEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "UnknownError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Act on one changed file of a turn: undo restores the path to its turn-start snapshot, keep accepts the current file as-is.",
+        "summary": "Apply per-file review action",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "$ref": "#/components/schemas/RelativePath"
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": ["keep", "undo"]
+                  },
+                  "messageID": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.Message.ID"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["path", "action"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        }
       }
     },
     "/api/experimental/session/{sessionID}/context/usage": {
@@ -5864,6 +5991,108 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Generate.SpeechRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
+    },
+    "/api/experimental/generate/embedding": {
+      "post": {
+        "tags": ["generate"],
+        "operationId": "experimental.generate.embedding",
+        "parameters": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "GenerateEmbeddingResponse",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateEmbeddingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProviderNotFoundError | ModelNotFoundError | LocationNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ModelNotFoundErrorEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UnsupportedModelError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedModelErrorEncoded"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "ProviderRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Compute one vector per input value with an embedding model using the server's base configuration. Stateless: nothing is stored.",
+        "summary": "Generate embeddings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Generate.EmbeddingRequest"
               }
             }
           },
@@ -19348,6 +19577,18 @@
                   },
                   "providerID": {
                     "$ref": "#/components/schemas/WebSearch.ID"
+                  },
+                  "allowedDomains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "blockedDomains": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": ["query"],
@@ -21233,6 +21474,28 @@
           "shell": {
             "type": "string"
           },
+          "sandbox": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["workspace-write", "read-only"]
+              },
+              "allow_network": {
+                "type": "boolean"
+              },
+              "writable": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AbsolutePath"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
           "model": {
             "anyOf": [
               {
@@ -21332,6 +21595,16 @@
           },
           "snapshots": {
             "type": "boolean"
+          },
+          "cost_limit": {
+            "type": "object",
+            "properties": {
+              "session_usd": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
           },
           "watcher": {
             "type": "object",
@@ -22198,6 +22471,26 @@
           "experimental": {
             "type": "object",
             "properties": {
+              "artifacts": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "full_codemode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "mcp_apps": {
                 "anyOf": [
                   {
@@ -22209,6 +22502,16 @@
                 ]
               },
               "env_secrets": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sidebar_multi_select": {
                 "anyOf": [
                   {
                     "type": "boolean"
@@ -24091,6 +24394,74 @@
         "required": ["type", "text"],
         "additionalProperties": false
       },
+      "Generate.EmbeddingRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/Model.Ref"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/components/schemas/Generate.File"
+                }
+              ]
+            },
+            "minItems": 1,
+            "description": "Text or files to embed, in order; one vector comes back per value"
+          },
+          "dimensions": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "exclusiveMinimum": 0
+          },
+          "inputType": {
+            "type": "string",
+            "enum": ["query", "document"]
+          }
+        },
+        "required": ["model", "values"],
+        "additionalProperties": false
+      },
+      "Generate.EmbeddingResult": {
+        "type": "object",
+        "properties": {
+          "embeddings": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "enum": ["Infinity", "-Infinity", "NaN"]
+                  }
+                ]
+              }
+            },
+            "description": "One vector per value, in value order"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/Money.USD"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/Generate.Usage"
+          },
+          "native": {
+            "$ref": "#/components/schemas/Generate.Native"
+          }
+        },
+        "required": ["embeddings"],
+        "additionalProperties": false
+      },
       "Generate.ErrorAnswer": {
         "type": "object",
         "properties": {
@@ -24608,6 +24979,16 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Generate.DecisionResult"
+          }
+        },
+        "required": ["data"],
+        "additionalProperties": false
+      },
+      "GenerateEmbeddingResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Generate.EmbeddingResult"
           }
         },
         "required": ["data"],
@@ -30224,6 +30605,9 @@
           "messageID": {
             "$ref": "#/components/schemas/Session.Message.ID"
           },
+          "mode": {
+            "$ref": "#/components/schemas/Session.RevertMode"
+          },
           "partID": {
             "type": "string"
           },
@@ -30239,6 +30623,10 @@
         },
         "required": ["messageID"],
         "additionalProperties": false
+      },
+      "Session.RevertMode": {
+        "type": "string",
+        "enum": ["both", "code", "conversation"]
       },
       "Session.StructuredError": {
         "type": "object",
@@ -35833,6 +36221,9 @@
               },
               "to": {
                 "$ref": "#/components/schemas/Session.Message.ID"
+              },
+              "mode": {
+                "$ref": "#/components/schemas/Session.RevertMode"
               }
             },
             "required": ["sessionID", "to"],

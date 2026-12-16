@@ -271,6 +271,7 @@ export type SessionCompactOperation<E = never> = (input: SessionCompactInput) =>
 export type SessionRevertStageInput = {
   readonly sessionID: Session.ID
   readonly messageID: SessionMessage.ID
+  readonly mode?: Session.RevertMode | undefined
   readonly files?: boolean | undefined
 }
 export type SessionRevertStageOutput = Session.Revert
@@ -289,6 +290,17 @@ export type SessionRevertCommitOutput = void
 export type SessionRevertCommitOperation<E = never> = (
   input: SessionRevertCommitInput,
 ) => Effect.Effect<SessionRevertCommitOutput, E>
+
+export type SessionRevertFileInput = {
+  readonly sessionID: Session.ID
+  readonly path: RelativePath
+  readonly action: "keep" | "undo"
+  readonly messageID?: SessionMessage.ID | undefined
+}
+export type SessionRevertFileOutput = void
+export type SessionRevertFileOperation<E = never> = (
+  input: SessionRevertFileInput,
+) => Effect.Effect<SessionRevertFileOutput, E>
 
 export type SessionContextInput = { readonly sessionID: Session.ID }
 export type SessionContextOutput = ReadonlyArray<SessionMessage.Info>
@@ -433,6 +445,7 @@ export interface SessionApi<E = never> {
     readonly stage: SessionRevertStageOperation<E>
     readonly clear: SessionRevertClearOperation<E>
     readonly commit: SessionRevertCommitOperation<E>
+    readonly file: SessionRevertFileOperation<E>
   }
   readonly context: SessionContextOperation<E>
   readonly diff: SessionDiffOperation<E>
@@ -1437,7 +1450,11 @@ export type ExperimentalSessionLogOutput =
           readonly location?:
             | { readonly directory: AbsolutePath; readonly workspaceID?: Workspace.ID | undefined }
             | undefined
-          readonly data: { readonly sessionID: Session.ID; readonly to: SessionMessage.ID }
+          readonly data: {
+            readonly sessionID: Session.ID
+            readonly to: SessionMessage.ID
+            readonly mode?: Session.RevertMode | undefined
+          }
         }
       | {
           readonly id: Event.ID

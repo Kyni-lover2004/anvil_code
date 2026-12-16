@@ -60,7 +60,7 @@ pub use secret::{AttachedSecret, EnvSecretScope, EnvSecretSummary, SecretRequest
 pub use plugin::{PluginFeatures, PluginGuiDescriptor, PluginInfo, PluginSource, PluginState, SkillInfo, parse_plugin, parse_plugin_gui, parse_plugins, parse_skill, parse_skills, plugin_labels};
 pub use prose::{ProseText, ProseTopKind};
 pub use reasoning::{ReasoningText, reasoning_heading};
-pub use session::{BrowserGrant, SessionCold, SessionInfo, SessionOutcome, SessionRare};
+pub use session::{BrowserGrant, RevertMark, RevertMode, SessionCold, SessionInfo, SessionOutcome, SessionRare};
 pub use tool::summary::WaitOutput;
 pub use tool::{CODEMODE_LLM_TOOL, CODEMODE_SEARCH_TOOL, CollapsedCallStatus, CollapsedCallSummary, CustomInputSummary, ExecuteGroupFacts, ExecuteScriptCounts, ExecuteSummary, FLATTEN_THRESHOLD, FileChangeStatus, InputScanResult, JobIdField, PreparedToolCalled, PreparedToolFinish, PreparedToolPayload, PreparedToolProgress, ToolDiagnosticSummary, ToolFileSummary, ToolPayload, ToolPayloadBytes, ToolSummary, current_tool_name, is_chainable_patch, normalize_codemode_tool_name, one_line_prefix, release_tls_zstd_contexts, split_tool_namespace, tool_error_metadata};
 pub use transcript::{TextAppendProof, Transcript, UNSEEN};

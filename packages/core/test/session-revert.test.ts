@@ -14,7 +14,7 @@ import { LocationServiceMap } from "@opencode/core/location-service-map"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
-import { AbsolutePath } from "@opencode/core/schema"
+import { AbsolutePath, RelativePath } from "@opencode/core/schema"
 import { Session } from "@opencode/core/session"
 import { SessionEvent } from "@opencode/core/session/event"
 import { SessionExecution } from "@opencode/core/session/execution"
@@ -128,6 +128,219 @@ describe("Session.revert files", () => {
         }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
       }),
     // Real Location/plugin startup and Git snapshots can exceed five seconds under CI load.
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "stages a code-only revert that restores files and commits without deleting messages",
+    () =>
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const directory = path.join(tmp.path, "project")
+        const track = path.join(directory, "track.txt")
+        const createdFile = path.join(directory, "nested", "added.txt")
+        yield* Effect.promise(async () => {
+          await fs.mkdir(directory)
+          await Bun.write(track, "before\n")
+          await $`git init -q`.cwd(directory).quiet()
+          await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+        })
+
+        const session = yield* Session.Service
+        const database = yield* Database.Service
+        const bus = yield* Bus.Service
+        const created = yield* session.create({ location: { directory: AbsolutePath.make(directory) } })
+        const prompt = yield* session.prompt({ sessionID: created.id, text: "Edit files", resume: false })
+        yield* SessionInbox.promote(database.db, bus, created.id, "steer")
+
+        yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          const snapshot = yield* Snapshot.Service
+          const before = yield* snapshot.capture()
+          if (!before) throw new Error("Initial snapshot missing")
+          const assistantMessageID = SessionMessage.ID.create()
+          yield* bus.publish(SessionEvent.Step.Started, {
+            sessionID: created.id,
+            assistantMessageID,
+            agent: Agent.defaultID,
+            model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+            snapshot: before,
+            started: 0,
+          })
+          yield* Effect.promise(async () => {
+            await Bun.write(track, "after\n")
+            await fs.mkdir(path.dirname(createdFile))
+            await Bun.write(createdFile, "added\n")
+          })
+          const after = yield* snapshot.capture()
+          if (!after) throw new Error("Changed snapshot missing")
+          yield* bus.publish(SessionEvent.Step.Ended, {
+            sessionID: created.id,
+            assistantMessageID,
+            finish: "stop",
+            cost: Money.USD.zero,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            snapshot: after,
+            files: yield* snapshot.files({ from: before, to: after }),
+          })
+          const contextBefore = yield* session.context(created.id)
+
+          const reverted = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id, mode: "code" })
+          expect(reverted.mode).toBe("code")
+          expect(yield* Effect.promise(() => Bun.file(track).text())).toBe("before\n")
+          expect(yield* Effect.promise(() => Bun.file(createdFile).exists())).toBe(false)
+          expect(yield* session.context(created.id)).toHaveLength(contextBefore.length)
+
+          yield* session.revert.commit(created.id)
+          expect((yield* session.get(created.id)).revert).toBeUndefined()
+          expect(yield* session.context(created.id)).toHaveLength(contextBefore.length)
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "stages a conversation-only revert without touching files",
+    () =>
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const directory = path.join(tmp.path, "project")
+        const track = path.join(directory, "track.txt")
+        yield* Effect.promise(async () => {
+          await fs.mkdir(directory)
+          await Bun.write(track, "before\n")
+          await $`git init -q`.cwd(directory).quiet()
+          await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+        })
+
+        const session = yield* Session.Service
+        const database = yield* Database.Service
+        const bus = yield* Bus.Service
+        const created = yield* session.create({ location: { directory: AbsolutePath.make(directory) } })
+        const prompt = yield* session.prompt({ sessionID: created.id, text: "Edit file", resume: false })
+        yield* SessionInbox.promote(database.db, bus, created.id, "steer")
+
+        yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          const snapshot = yield* Snapshot.Service
+          const before = yield* snapshot.capture()
+          if (!before) throw new Error("Initial snapshot missing")
+          const assistantMessageID = SessionMessage.ID.create()
+          yield* bus.publish(SessionEvent.Step.Started, {
+            sessionID: created.id,
+            assistantMessageID,
+            agent: Agent.defaultID,
+            model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+            snapshot: before,
+            started: 0,
+          })
+          yield* Effect.promise(() => Bun.write(track, "after\n"))
+          const after = yield* snapshot.capture()
+          if (!after) throw new Error("Changed snapshot missing")
+          yield* bus.publish(SessionEvent.Step.Ended, {
+            sessionID: created.id,
+            assistantMessageID,
+            finish: "stop",
+            cost: Money.USD.zero,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            snapshot: after,
+            files: yield* snapshot.files({ from: before, to: after }),
+          })
+
+          const reverted = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id, files: false })
+          expect(reverted.mode).toBe("conversation")
+          expect(reverted.files).toEqual([])
+          expect(yield* Effect.promise(() => Bun.file(track).text())).toBe("after\n")
+
+          yield* session.revert.clear(created.id)
+          expect(yield* Effect.promise(() => Bun.file(track).text())).toBe("after\n")
+          expect((yield* session.get(created.id)).revert).toBeUndefined()
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+      }),
+    { timeout: 15_000 },
+  )
+
+  it.live(
+    "undoes one changed file of a turn back to the turn's start snapshot and keeps others",
+    () =>
+      Effect.gen(function* () {
+        const tmp = yield* tmpdirScoped()
+        const directory = path.join(tmp.path, "project")
+        const modified = path.join(directory, "modified.txt")
+        const added = path.join(directory, "added.txt")
+        yield* Effect.promise(async () => {
+          await fs.mkdir(directory)
+          await Bun.write(modified, "before\n")
+          await $`git init -q`.cwd(directory).quiet()
+          await $`git -c core.fsmonitor=false add .`.cwd(directory).quiet()
+        })
+
+        const session = yield* Session.Service
+        const database = yield* Database.Service
+        const bus = yield* Bus.Service
+        const created = yield* session.create({ location: { directory: AbsolutePath.make(directory) } })
+        const prompt = yield* session.prompt({ sessionID: created.id, text: "Change two files", resume: false })
+        yield* SessionInbox.promote(database.db, bus, created.id, "steer")
+
+        yield* Effect.gen(function* () {
+          const plugins = yield* Plugin.Service
+          yield* plugins.awaitActivation
+          const snapshot = yield* Snapshot.Service
+          const before = yield* snapshot.capture()
+          if (!before) throw new Error("Initial snapshot missing")
+          const assistantMessageID = SessionMessage.ID.create()
+          yield* bus.publish(SessionEvent.Step.Started, {
+            sessionID: created.id,
+            assistantMessageID,
+            agent: Agent.defaultID,
+            model: { id: Model.ID.make("test-model"), providerID: Provider.ID.make("test-provider") },
+            snapshot: before,
+            started: 0,
+          })
+          yield* Effect.promise(async () => {
+            await Bun.write(modified, "after\n")
+            await Bun.write(added, "new\n")
+          })
+          const after = yield* snapshot.capture()
+          if (!after) throw new Error("Changed snapshot missing")
+          yield* bus.publish(SessionEvent.Step.Ended, {
+            sessionID: created.id,
+            assistantMessageID,
+            finish: "stop",
+            cost: Money.USD.zero,
+            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            snapshot: after,
+            files: yield* snapshot.files({ from: before, to: after }),
+          })
+
+          yield* session.revert.file({
+            sessionID: created.id,
+            path: RelativePath.make("added.txt"),
+            action: "undo",
+            messageID: prompt.id,
+          })
+          expect(yield* Effect.promise(() => Bun.file(added).exists())).toBe(false)
+          expect(yield* Effect.promise(() => Bun.file(modified).text())).toBe("after\n")
+
+          yield* session.revert.file({
+            sessionID: created.id,
+            path: RelativePath.make("modified.txt"),
+            action: "keep",
+            messageID: prompt.id,
+          })
+          expect(yield* Effect.promise(() => Bun.file(modified).text())).toBe("after\n")
+
+          yield* session.revert.file({
+            sessionID: created.id,
+            path: RelativePath.make("modified.txt"),
+            action: "undo",
+            messageID: prompt.id,
+          })
+          expect(yield* Effect.promise(() => Bun.file(modified).text())).toBe("before\n")
+        }).pipe(Effect.provide(LocationServiceMap.Service.get(created.location)))
+      }),
     { timeout: 15_000 },
   )
 

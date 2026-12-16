@@ -108,6 +108,7 @@ const it = testEffect(
             stage: () => Effect.die(new Error("unused")),
             clear: () => Effect.die(new Error("unused")),
             commit: () => Effect.die(new Error("unused")),
+            file: () => Effect.die(new Error("unused")),
           },
         }),
       ),

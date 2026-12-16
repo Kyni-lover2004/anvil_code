@@ -127,7 +127,8 @@ export const layer = (options?: Options) =>
 
       const wake = Effect.fnUntraced(function* (sessionID: SessionSchema.ID) {
         const owner = yield* store.get(sessionID)
-        if (owner && !owner.revert) yield* execution.wake(sessionID)
+        const hidesConversation = owner?.revert !== undefined && owner.revert.mode !== "code"
+        if (owner && !hidesConversation) yield* execution.wake(sessionID)
       })
 
       // The boot-only Code Mode cleanup depends on data and retained shells that only full_codemode writes.

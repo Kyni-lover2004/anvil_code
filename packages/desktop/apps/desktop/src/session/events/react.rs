@@ -268,7 +268,10 @@ impl App {
                 self.reread_inbox(sid);
             }
         }
-        if !sid.is_empty() {
+        if !sid.is_empty()
+            && !(ty == "session.revert.committed"
+                && opencode_kit::model::RevertMode::parse(data["mode"].as_str()) == opencode_kit::model::RevertMode::Code)
+        {
             self.pages_on_history_event(ty, sid);
         }
         if let Some(selected) = &done.selected {
@@ -488,10 +491,14 @@ impl App {
     fn revert_landed(&mut self, ty: &str, data: &Value, sid: &str) -> bool {
         if let Some(next) = crate::rewind::landed(self, ty, data, sid)
             && let Some(idx) = self.session_index(sid)
-            && rune::Tracked::untracked(&self.sessions)[idx].revert() != next.as_deref()
+            && {
+                let info = &rune::Tracked::untracked(&self.sessions)[idx];
+                info.revert() != next.as_ref().map(|m| m.message.as_str())
+                    || info.revert_mode() != next.as_ref().map_or(opencode_kit::model::RevertMode::Both, |m| m.mode)
+            }
         {
-            let boundary = next.clone();
-            self.write_session_meta_at(idx, |info| info.set_revert(next));
+            let boundary = next.as_ref().filter(|m| m.mode.hides_conversation()).map(|m| m.message.clone());
+            self.write_session_meta_at(idx, |info| info.set_revert_mark(next));
             if let Some(b) = boundary.as_deref() {
                 self.unpack_cold_for_revert(sid, b);
             }

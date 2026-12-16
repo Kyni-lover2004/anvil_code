@@ -417,6 +417,44 @@ describe("Session.prompt", () => {
     }),
   )
 
+  it.effect("ignores a code-only revert for synthetic wakes and commits it without deleting messages", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* Session.Service
+      const bus = yield* Bus.Service
+      const { db } = yield* Database.Service
+      const boundary = yield* session.prompt({
+        sessionID,
+        text: "boundary",
+        resume: false,
+      })
+      yield* SessionInbox.promote(db, bus, sessionID, "steer")
+      const stale = SessionMessage.ID.make("msg_stale_assistant")
+      yield* db.insert(SessionMessageTable).values(assistantRow(stale, 100)).run().pipe(Effect.orDie)
+      yield* bus.publish(SessionEvent.RevertEvent.Staged, {
+        sessionID,
+        revert: { messageID: boundary.id, mode: "code", files: [] },
+      })
+      wakeCalls.length = 0
+
+      const completion = yield* session.synthetic({ sessionID, text: "fresh completion" })
+      expect(wakeCalls).toEqual([sessionID])
+      expect(yield* SessionInbox.find(db, completion.id)).toMatchObject({ type: "synthetic" })
+
+      yield* session.prompt({ sessionID, text: "after code revert", resume: false })
+
+      expect((yield* session.get(sessionID)).revert).toBeUndefined()
+      const ids = (yield* db
+        .select({ id: SessionMessageTable.id })
+        .from(SessionMessageTable)
+        .all()
+        .pipe(Effect.orDie)).map((row) => row.id)
+      expect(ids).toContain(boundary.id)
+      expect(ids).toContain(stale)
+      expect(yield* SessionInbox.find(db, completion.id)).toMatchObject({ type: "synthetic" })
+    }),
+  )
+
   it.effect("resolves attachment MIME before admission", () =>
     Effect.gen(function* () {
       yield* setup

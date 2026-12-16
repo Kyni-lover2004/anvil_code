@@ -49,6 +49,7 @@ impl Client {
     endpoint!(" `POST /api/session/:sessionID/revert/stage` (`revert.stage`)", session_revert_stage, session_revert_stage_call, data, SessionRevertStageOutput, input: SessionRevertStageInput);
     endpoint!(" `DELETE /api/session/:sessionID/revert` (`revert.clear`)", session_revert_clear, session_revert_clear_call, empty, (), input: SessionRevertClearInput);
     endpoint!(" `POST /api/session/:sessionID/revert/commit` (`revert.commit`)", session_revert_commit, session_revert_commit_call, empty, (), input: SessionRevertCommitInput);
+    endpoint!(" `POST /api/session/:sessionID/revert/file` (`revert.file`)", session_revert_file, session_revert_file_call, empty, (), input: SessionRevertFileInput);
     endpoint!(" `GET /api/session/:sessionID/context` (`context`)", session_context, session_context_call, data, SessionContextOutput, input: SessionContextInput);
     endpoint!(" `GET /api/session/:sessionID/diff` (`diff`)", session_diff, session_diff_call, data, SessionDiffOutput, input: SessionDiffInput);
     endpoint!(" `GET /api/session/:sessionID/inbox` (`inbox.list`)", session_inbox_list, session_inbox_list_call, data, SessionInboxListOutput, input: SessionInboxListInput);
@@ -82,6 +83,7 @@ impl Client {
     endpoint!(" `POST /api/experimental/generate/text` (`text`)", experimental_generate_text, experimental_generate_text_call, data, ExperimentalGenerateTextOutput, input: ExperimentalGenerateTextInput);
     endpoint!(" `POST /api/experimental/generate/image` (`image`)", experimental_generate_image, experimental_generate_image_call, data, ExperimentalGenerateImageOutput, input: ExperimentalGenerateImageInput);
     endpoint!(" `POST /api/experimental/generate/speech` (`speech`)", experimental_generate_speech, experimental_generate_speech_call, binary, bytes::Bytes, input: ExperimentalGenerateSpeechInput);
+    endpoint!(" `POST /api/experimental/generate/embedding` (`embedding`)", experimental_generate_embedding, experimental_generate_embedding_call, data, ExperimentalGenerateEmbeddingOutput, input: ExperimentalGenerateEmbeddingInput);
     endpoint!(" `POST /api/experimental/generate/transcription` (`transcription`)", experimental_generate_transcription, experimental_generate_transcription_call, data, ExperimentalGenerateTranscriptionOutput, input: ExperimentalGenerateTranscriptionInput);
     endpoint!(" `POST /api/experimental/generate/video` (`video.create`)", experimental_generate_video_create, experimental_generate_video_create_call, data, ExperimentalGenerateVideoCreateOutput, input: ExperimentalGenerateVideoCreateInput);
     endpoint!(" `GET /api/experimental/generate/video/:id` (`video.get`)", experimental_generate_video_get, experimental_generate_video_get_call, data, ExperimentalGenerateVideoGetOutput, input: ExperimentalGenerateVideoGetInput);

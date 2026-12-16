@@ -40,6 +40,52 @@ impl SessionOutcome {
     }
 }
 
+/// What a staged revert rewinds: both the files and the conversation (the default),
+/// files only, or messages only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum RevertMode {
+    #[default]
+    Both,
+    Code,
+    Conversation,
+}
+
+impl RevertMode {
+    pub fn parse(raw: Option<&str>) -> Self {
+        match raw {
+            Some("code") => Self::Code,
+            Some("conversation") => Self::Conversation,
+            _ => Self::Both,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Code => "code",
+            Self::Conversation => "conversation",
+        }
+    }
+
+    /// Whether this mode hides messages from the boundary onward.
+    pub const fn hides_conversation(self) -> bool {
+        !matches!(self, Self::Code)
+    }
+
+    /// Whether this mode restores files from the snapshot.
+    pub const fn restores_files(self) -> bool {
+        !matches!(self, Self::Conversation)
+    }
+}
+
+/// A session's staged revert boundary and what it rewinds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RevertMark {
+    pub message: String,
+    pub mode: RevertMode,
+}
+
 /// Staged revert and non-standard outcome strings boxed out of [`SessionCold`] (`8 B` when `None`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SessionRare {
@@ -47,20 +93,31 @@ pub struct SessionRare {
     pub revert: Option<Box<str>>,
     /// Fallback string when [`SessionInfo::outcome`] is [`SessionOutcome::Custom`].
     pub custom_outcome: Option<Box<str>>,
+    /// What the staged revert rewinds (`revert.mode`).
+    pub revert_mode: RevertMode,
 }
 
 impl SessionRare {
     pub const fn is_empty(&self) -> bool {
-        self.revert.is_none() && self.custom_outcome.is_none()
+        self.revert.is_none() && self.custom_outcome.is_none() && matches!(self.revert_mode, RevertMode::Both)
     }
 
     pub fn pack(revert: Option<Box<str>>, custom_outcome: Option<Box<str>>) -> Option<Box<Self>> {
-        if revert.is_none() && custom_outcome.is_none() {
+        Self::pack_with_mode(revert, RevertMode::Both, custom_outcome)
+    }
+
+    pub fn pack_with_mode(
+        revert: Option<Box<str>>,
+        revert_mode: RevertMode,
+        custom_outcome: Option<Box<str>>,
+    ) -> Option<Box<Self>> {
+        if revert.is_none() && custom_outcome.is_none() && matches!(revert_mode, RevertMode::Both) {
             None
         } else {
             Some(Box::new(Self {
                 revert,
                 custom_outcome,
+                revert_mode,
             }))
         }
     }
@@ -85,7 +142,16 @@ impl SessionCold {
         custom_outcome: Option<Box<str>>,
         archived: OptTimestamp,
     ) -> Option<Box<Self>> {
-        let rare = SessionRare::pack(revert, custom_outcome);
+        Self::pack_with_mode(revert, RevertMode::Both, custom_outcome, archived)
+    }
+
+    pub fn pack_with_mode(
+        revert: Option<Box<str>>,
+        revert_mode: RevertMode,
+        custom_outcome: Option<Box<str>>,
+        archived: OptTimestamp,
+    ) -> Option<Box<Self>> {
+        let rare = SessionRare::pack_with_mode(revert, revert_mode, custom_outcome);
         if archived.is_none() && rare.is_none() {
             None
         } else {
@@ -147,7 +213,7 @@ impl Clone for SessionInfo {
 
 #[cfg(target_pointer_width = "64")]
 const _: () = {
-    assert!(size_of::<SessionRare>() == 32);
+    assert!(size_of::<SessionRare>() == 40);
     assert!(size_of::<SessionCold>() == 16);
     assert!(size_of::<SessionInfo>() == 136);
 };
@@ -213,8 +279,28 @@ impl SessionInfo {
     }
 
     #[inline]
+    pub fn revert_mode(&self) -> RevertMode {
+        self.cold
+            .as_deref()
+            .and_then(|c| c.rare.as_deref())
+            .map_or(RevertMode::Both, |r| r.revert_mode)
+    }
+
+    /// The staged boundary when it hides conversation, not for a code-only revert.
+    #[inline]
+    pub fn revert_hidden(&self) -> Option<&str> {
+        let boundary = self.revert()?;
+        self.revert_mode().hides_conversation().then_some(boundary)
+    }
+
+    #[inline]
     pub fn has_revert(&self) -> bool {
         self.revert().is_some()
+    }
+
+    #[inline]
+    pub fn has_conversation_revert(&self) -> bool {
+        self.revert_hidden().is_some()
     }
 
     #[inline]
@@ -274,7 +360,32 @@ impl SessionInfo {
     }
 
     pub fn set_revert(&mut self, value: Option<String>) {
-        self.update_rare(value.map(Box::<str>::from), |r| &mut r.revert);
+        self.set_revert_mark(value.map(|message| RevertMark { message, mode: RevertMode::Both }));
+    }
+
+    pub fn set_revert_mark(&mut self, mark: Option<RevertMark>) {
+        match mark {
+            Some(mark) => {
+                let cold = self.cold.get_or_insert_with(Default::default);
+                let rare = cold.rare.get_or_insert_with(Default::default);
+                rare.revert = Some(mark.message.into_boxed_str());
+                rare.revert_mode = mark.mode;
+            }
+            None => {
+                if let Some(cold) = self.cold.as_deref_mut() {
+                    if let Some(rare) = cold.rare.as_deref_mut() {
+                        rare.revert = None;
+                        rare.revert_mode = RevertMode::Both;
+                        if rare.is_empty() {
+                            cold.rare = None;
+                        }
+                    }
+                    if cold.is_empty() {
+                        self.cold = None;
+                    }
+                }
+            }
+        }
     }
 
     pub fn set_archived(&mut self, archived: OptTimestamp) {

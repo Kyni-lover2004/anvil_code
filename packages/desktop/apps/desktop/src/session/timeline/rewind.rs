@@ -3,7 +3,7 @@
 pub use opencode_feature_history::rewind::*;
 
 use opencode_kit::client::Write;
-use opencode_kit::model::{Inbox, SessionInfo, Transcript};
+use opencode_kit::model::{Inbox, RevertMark, SessionInfo, Transcript};
 use opencode_kit::wire_error::WireError;
 use opencode_ui::popup::Menu;
 use rune::Tx;
@@ -25,12 +25,14 @@ impl RewindHost for App {
         App::session(self, session)
     }
 
-    fn set_session_revert(&mut self, session: &str, revert: Option<String>) {
-        if let Some(boundary) = revert.as_deref() {
-            self.unpack_cold_for_revert(session, boundary);
+    fn set_session_revert(&mut self, session: &str, revert: Option<RevertMark>) {
+        if let Some(mark) = revert.as_ref()
+            && mark.mode.hides_conversation()
+        {
+            self.unpack_cold_for_revert(session, &mark.message);
         }
         if let Some(info) = self.sessions.iter_mut().find(|i| i.id == session) {
-            info.set_revert(revert);
+            info.set_revert_mark(revert);
         }
     }
 
@@ -362,12 +364,12 @@ impl App {
     }
 
     #[cfg(feature = "stories")]
-    pub(crate) fn set_session_revert(&mut self, session: &str, revert: Option<String>) {
+    pub(crate) fn set_session_revert(&mut self, session: &str, revert: Option<RevertMark>) {
         set_session_revert(self, session, revert);
     }
 
     pub(crate) fn commit_staged_revert(&mut self, session: &str) -> bool {
-        if let Some(boundary) = self.session(session).and_then(|i| i.revert().map(str::to_owned)) {
+        if let Some(boundary) = self.session(session).and_then(|i| i.revert_hidden().map(str::to_owned)) {
             self.unpack_cold_for_revert(session, &boundary);
         }
         let committed = commit_staged_revert(self, session);

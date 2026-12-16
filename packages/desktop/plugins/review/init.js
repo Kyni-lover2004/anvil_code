@@ -16,6 +16,11 @@ function getPanel() {
     return _panel || (_panel = require("./panel"));
 }
 
+let _actions = null;
+function getActions() {
+    return _actions || (_actions = require("./actions"));
+}
+
 // The tab's id: its key is `review:changes`, as Desktop's.
 const TAB = "changes";
 
@@ -27,6 +32,9 @@ module.exports = plugin.defineWindow((ctx) => {
     const Contracts = ctx.GetService("Contracts");
     const App = ctx.GetService("App");
     const Workspace = ctx.GetService("Workspace");
+    const Server = ctx.GetService("Server");
+    const Toast = ctx.GetService("Toast");
+    const changed = ctx.CreateSignal();
     const initialRouted = Sessions.Routed();
     const env = {
         I18n,
@@ -34,6 +42,11 @@ module.exports = plugin.defineWindow((ctx) => {
         Layout,
         Menu: ctx.GetService("Menu"),
         Theme: ctx.GetService("Theme"),
+        Server,
+        Toast,
+        changed,
+        kept: {},
+        pending: null,
         menuTrigger: true,
         routedId: initialRouted != null ? initialRouted.id : null,
         docs: {},
@@ -65,7 +78,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const p = getPanel();
         const k = getKinds();
         const doc = p.doc(env, session.id);
-        for (const path of k.sorted(k.paths(doc.Files()))) {
+        for (const path of getActions().allowed(env, session.id, k.sorted(k.paths(doc.Files())))) {
             if (path.toLowerCase().includes(query)) {
                 p.focus(env, session.id, path);
                 return;

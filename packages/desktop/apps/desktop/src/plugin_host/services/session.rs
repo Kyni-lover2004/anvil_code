@@ -198,7 +198,7 @@ pub(crate) fn last_usage_for<'a>(
     let server = crate::servers::runtime::active(app);
     let transcripts = Stamp(rune::Tracked::id(&app.transcripts), app.own_transcript_version(id));
     let window = Stamp::of(&app.context_windows);
-    let revert = info.revert();
+    let revert = info.revert_hidden();
     let last_usage = &rune::Tracked::untracked(&app.plugins).last_usage;
     if let Some((_, cached)) = last_usage.borrow().get(id).filter(|(k, _)| {
         &k.server == server && k.transcripts == transcripts && k.window == window && k.revert.as_deref() == revert
@@ -310,6 +310,7 @@ pub(super) fn session_version_with(
         &info.title,
         info.updated,
         info.revert(),
+        info.revert_mode(),
         cost.to_bits(),
         messages,
         err_status,
@@ -361,7 +362,7 @@ fn messages_version_for(
     id: &str,
 ) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
-    info.revert().hash(&mut h);
+    (info.revert(), info.revert_mode()).hash(&mut h);
     if let Some(t) = t {
         t.total_message_count().hash(&mut h);
         if let Some(m) = t.messages.last() {

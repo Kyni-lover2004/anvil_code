@@ -332,7 +332,7 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                 s.recent_page.observe(&info);
             }
             let parent = info.parent.clone();
-            let revert_sid = info.revert().map(|b| (info.id.clone(), b.to_owned()));
+            let revert_sid = info.revert_hidden().map(|b| (info.id.clone(), b.to_owned()));
             let (visible_meta, cost_changed, root_and_tab) = match s.session_index(&info.id) {
                 Some(idx) => {
                     let old = &rune::Tracked::untracked(&s.sessions)[idx];
@@ -342,6 +342,7 @@ pub(crate) fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
                         || old.parent != info.parent
                         || old.project != info.project
                         || old.revert() != info.revert()
+                        || old.revert_mode() != info.revert_mode()
                         || old.outcome_str() != info.outcome_str()
                         || old.archived() != info.archived()
                         || old.browser != info.browser

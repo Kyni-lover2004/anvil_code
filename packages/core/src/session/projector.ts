@@ -1190,6 +1190,8 @@ function projectSession(
       repl.forget(event.data.sessionID)
       return setSession(db, event.data.sessionID, { revert: null, time_updated: event.created })
     case SessionEvent.RevertEvent.Committed.type:
+      if (event.data.mode === "code")
+        return setSession(db, event.data.sessionID, { revert: null, time_updated: event.created })
       return Effect.gen(function* () {
         const boundary = yield* db
           .select({ seq: SessionMessageTable.seq })

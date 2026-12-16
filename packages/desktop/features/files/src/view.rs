@@ -3,7 +3,7 @@
 //! draws it under its own filter.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_ui::keymap::Bind;
@@ -154,9 +154,9 @@ pub fn files_sidebar<H: FilesHost + 'static>(
     let list_area = if !ws.tree_load.is_ready() {
         tree_status_view::<H>(p, session_id, ws.tree_load)
     } else if s.files().filter.text.trim().is_empty() {
-        workspace_tree_view::<H>(p, session_id, ws, active_path, None)
+        workspace_tree_view::<H>(p, session_id, ws, active_path, None, None)
     } else {
-        filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None)
+        filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None, None)
     };
 
     col()
@@ -212,13 +212,21 @@ pub fn workspace_tree_view<H: FilesHost + 'static>(
     ws: &SessionFiles,
     active_path: Option<&str>,
     kinds: Option<Rc<HashMap<String, String>>>,
+    allowed: Option<&HashSet<String>>,
 ) -> El {
     // Filter out internal `__placeholder__` sentinel leaves kept for empty collapsed directories.
     let visible_indices: Vec<usize> = (0..ws.tree.visible_len())
-        .filter(|&i| ws.tree.row(i).is_some_and(|(n, _)| n.data != Some(true)))
+        .filter(|&i| ws.tree.row(i).is_some_and(|(n, tr)| n.data != Some(true) && row_allowed(&tr.id, n.dir, allowed)))
         .collect();
     let count = visible_indices.len();
-    let version = visible_ids_version(&ws.tree, Some(&visible_indices));
+    let mut version = visible_ids_version(&ws.tree, Some(&visible_indices));
+    if let Some(allowed) = allowed {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        version.hash(&mut h);
+        sorted_hash(allowed, &mut h);
+        version = h.finish();
+    }
     let idx_keys = visible_indices.clone();
     let sid_keys = session_id.to_owned();
     let sid_rows = session_id.to_owned();
@@ -337,6 +345,28 @@ fn tree_key(host: &mut dyn FilesHost, sid: &str, ev: &KeyEvent, tx: &mut Tx) -> 
         TreeAction::Focus(key) => tx.focus(key, true),
     }
     true
+}
+
+/// Whether row `id` is listed when only `allowed` paths show: files must match, and folders show
+/// when they hold one.
+pub fn row_allowed(id: &str, dir: bool, allowed: Option<&HashSet<String>>) -> bool {
+    let Some(allowed) = allowed else { return true };
+    if !dir {
+        return allowed.contains(id);
+    }
+    allowed.iter().any(|p| p == id || p.strip_prefix(id).is_some_and(|rest| rest.starts_with('/')))
+}
+
+/// Hashes `allowed` in sorted order so a set's iteration order never moves a version.
+pub fn sorted_hash(allowed: &HashSet<String>, h: &mut impl std::hash::Hasher) {
+    use std::hash::{Hash, Hasher};
+    let mut paths: Vec<&str> = allowed.iter().map(String::as_str).collect();
+    paths.sort_unstable();
+    paths.len().hash(h);
+    for path in paths {
+        path.hash(h);
+    }
+    let _ = h.finish();
 }
 
 /// The change letter a `review.changes` kind (`add`, `del`, `mix`) ends a row with.

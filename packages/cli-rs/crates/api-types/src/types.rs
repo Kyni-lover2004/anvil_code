@@ -729,6 +729,15 @@ pub struct SessionInfoTime {
 /// `Session.Metadata`
 pub type SessionMetadata = IndexMap<String, serde_json::Value>;
 
+literal_enum! {
+/// `Session.RevertMode`
+SessionRevertMode {
+    Both => "both",
+    Code => "code",
+    Conversation => "conversation",
+}
+}
+
 string_type!(SnapshotID, "`Snapshot.ID`");
 
 literal_enum! {
@@ -754,6 +763,8 @@ pub struct FileDiffInfo {
 pub struct SessionRevert {
     #[serde(rename = "messageID")]
     pub message_id: SessionMessageID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<SessionRevertMode>,
     #[serde(rename = "partID", default, skip_serializing_if = "Option::is_none")]
     pub part_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1146,6 +1157,7 @@ pub type SessionCompactOutput = SessionInboxCompaction;
 pub struct SessionRevertStageInput {
     pub session_id: SessionID,
     pub message_id: SessionMessageID,
+    pub mode: Option<SessionRevertMode>,
     pub files: Option<bool>,
 }
 
@@ -1162,6 +1174,22 @@ pub struct SessionRevertClearInput {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionRevertCommitInput {
     pub session_id: SessionID,
+}
+
+literal_enum! {
+SessionRevertFileInputAction {
+    Keep => "keep",
+    Undo => "undo",
+}
+}
+
+/// Input of `Client::session_revert_file`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionRevertFileInput {
+    pub session_id: SessionID,
+    pub path: RelativePath,
+    pub action: SessionRevertFileInputAction,
+    pub message_id: Option<SessionMessageID>,
 }
 
 /// Input of `Client::session_context`.
@@ -4670,6 +4698,8 @@ pub struct SessionRevertCommittedData {
     #[serde(rename = "sessionID")]
     pub session_id: SessionID,
     pub to: SessionMessageID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<SessionRevertMode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -5930,6 +5960,90 @@ pub struct ExperimentalGenerateSpeechInput {
     pub language: Option<String>,
     pub instructions: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum ExperimentalGenerateEmbeddingInputValuesItem {
+    String(String),
+    File(GenerateFile),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for ExperimentalGenerateEmbeddingInputValuesItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl ExperimentalGenerateEmbeddingInputValuesItem {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::String(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::File(member));
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+literal_enum! {
+ExperimentalGenerateEmbeddingInputInputType {
+    Query => "query",
+    Document => "document",
+}
+}
+
+/// Input of `Client::experimental_generate_embedding`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExperimentalGenerateEmbeddingInput {
+    pub model: ModelRef,
+    pub values: Vec<ExperimentalGenerateEmbeddingInputValuesItem>,
+    pub dimensions: Option<i64>,
+    pub input_type: Option<ExperimentalGenerateEmbeddingInputInputType>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum GenerateEmbeddingResultEmbeddingsItemItem {
+    Number(#[serde(serialize_with = "crate::ser::number")] f64),
+    String(String),
+    /// A shape this client does not know, kept as it arrived.
+    Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for GenerateEmbeddingResultEmbeddingsItemItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::de::union(deserializer, Self::from_raw)
+    }
+}
+
+impl GenerateEmbeddingResultEmbeddingsItemItem {
+    fn from_raw(raw: &crate::de::Raw) -> Result<Self, serde_json::Error> {
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::Number(member));
+        }
+        if let Ok(member) = raw.decode() {
+            return Ok(Self::String(member));
+        }
+        raw.unknown().map(Self::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GenerateEmbeddingResult {
+    pub embeddings: Vec<Vec<GenerateEmbeddingResultEmbeddingsItemItem>>,
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub cost: Option<MoneyUSD>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<GenerateUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<GenerateNative>,
+}
+
+/// Output of `Client::experimental_generate_embedding`.
+pub type ExperimentalGenerateEmbeddingOutput = GenerateEmbeddingResult;
 
 /// Input of `Client::experimental_generate_transcription`.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -13577,6 +13691,8 @@ pub struct WebsearchQueryInput {
     pub location: Option<LocationQueryInput>,
     pub query: String,
     pub provider_id: Option<WebSearchID>,
+    pub allowed_domains: Option<Vec<String>>,
+    pub blocked_domains: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -13729,6 +13845,25 @@ pub struct ConfigGetInput {
     pub location: Option<LocationQueryInput>,
 }
 
+literal_enum! {
+ConfigEntryDocumentInfoSandboxMode {
+    WorkspaceWrite => "workspace-write",
+    ReadOnly => "read-only",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoSandbox {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ConfigEntryDocumentInfoSandboxMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_network: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writable: Option<Vec<AbsolutePath>>,
+}
+
 string_type!(ConfigModelShort, "`Config.ModelShort`");
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -13849,6 +13984,12 @@ pub struct ConfigEntryDocumentInfoAgentsValue {
     pub disabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<PermissionRuleset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoCostLimit {
+    #[serde(default, serialize_with = "crate::ser::option_number", skip_serializing_if = "Option::is_none")]
+    pub session_usd: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -14744,6 +14885,8 @@ pub struct ConfigEntryDocumentInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<ConfigEntryDocumentInfoSandbox>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ConfigEntryDocumentInfoModel>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_agent: Option<String>,
@@ -14767,6 +14910,8 @@ pub struct ConfigEntryDocumentInfo {
     pub agents: Option<IndexMap<String, ConfigEntryDocumentInfoAgentsValue>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshots: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_limit: Option<ConfigEntryDocumentInfoCostLimit>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watcher: Option<ConfigEntryDocumentInfoWatcher>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14878,9 +15023,15 @@ pub struct ExperimentalConfigUpdateInputAgentsValue {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ExperimentalConfigUpdateInputExperimental {
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub artifacts: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub full_codemode: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
     pub env_secrets: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "crate::de::double_option", skip_serializing_if = "Option::is_none")]
+    pub sidebar_multi_select: Option<Option<bool>>,
 }
 
 /// Input of `Client::experimental_config_update`.

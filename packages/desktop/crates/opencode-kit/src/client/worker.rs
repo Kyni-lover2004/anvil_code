@@ -628,10 +628,11 @@ pub(super) fn spawn_workers(server: &Server, inbox_tx: &Sender<Incoming>, wake: 
                                 }
                             }
                         }
-                        Write::RevertStage { session, message, settle } => {
-                            let res = if settle { server.revert_to(&session, &message) } else { server.revert_stage(&session, &message) };
+                        Write::RevertStage { session, message, mode, settle } => {
+                            let res = if settle { server.revert_to_with_mode(&session, &message, mode) } else { server.revert_stage_with_mode(&session, &message, mode) };
                             res.map(|_| ())
                         }
+                        Write::RevertFile { session, path, action, message } => server.revert_file(&session, &path, action, message.as_deref()),
                         Write::RevertClear(session) => server.revert_clear(&session),
                         Write::RevertCommit(session) => server.revert_commit(&session),
                         Write::TakeBack { session, message } => server.take_back(&session, &message),

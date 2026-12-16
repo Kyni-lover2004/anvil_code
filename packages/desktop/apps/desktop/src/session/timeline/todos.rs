@@ -41,7 +41,7 @@ impl TodosHost for App {
     }
 
     fn session_revert(&self, id: &str) -> Option<&str> {
-        self.session_untracked(id).and_then(opencode_kit::model::SessionInfo::revert)
+        self.session_untracked(id).and_then(opencode_kit::model::SessionInfo::revert_hidden)
     }
 
     fn knobs(&self) -> &Knobs {

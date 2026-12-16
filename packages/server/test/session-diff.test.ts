@@ -79,6 +79,17 @@ it.live("serves turn diffs by user message with range validation", () =>
         )
         return { status: response.status, body: (await response.json()) as Record<string, unknown> }
       })
+    const noContent = (path: string, body: unknown) =>
+      Effect.promise(async () => {
+        const response = await handler(
+          new Request(`http://opencode.local${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+        )
+        return response.status
+      })
     const created = yield* request("/api/session", { location: { directory: tmp.path } })
     const sessionID = Session.ID.make((created.body.data as { id: string }).id)
     const diff = (query = "") => request(`/api/session/${sessionID}/diff${query}`)
@@ -96,5 +107,20 @@ it.live("serves turn diffs by user message with range validation", () =>
       body: { _tag: "MessageNotFoundError" },
     })
     expect((yield* request(`/api/session/${Session.ID.create()}/diff`)).status).toBe(404)
+
+    // Per-file review actions: keep is accepted for any path, undo is a no-op without snapshots.
+    expect(yield* noContent(`/api/session/${sessionID}/revert/file`, { path: "a.txt", action: "keep" })).toBe(204)
+    expect(yield* noContent(`/api/session/${sessionID}/revert/file`, { path: "a.txt", action: "undo" })).toBe(204)
+    expect((yield* request(`/api/session/${sessionID}/revert/file`, { path: "a.txt", action: "bad" })).status).toBe(400)
+    expect(
+      (yield* request(`/api/session/${Session.ID.create()}/revert/file`, { path: "a.txt", action: "keep" })).status,
+    ).toBe(404)
+
+    const staged = yield* request(`/api/session/${sessionID}/revert/stage`, {
+      messageID: ids.user,
+      mode: "conversation",
+    })
+    expect(staged.status).toBe(200)
+    expect((staged.body.data as { mode?: string }).mode).toBe("conversation")
   }),
 )
