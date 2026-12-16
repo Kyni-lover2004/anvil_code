@@ -37,6 +37,7 @@ type AcpProcess = {
   readonly pid: number
   readonly exited: Promise<number>
   readonly request: <T>(method: string, params?: unknown) => Promise<JsonRpcResponse<T>>
+  readonly writeRaw: (data: string | Uint8Array) => Promise<void>
   readonly waitForMessage: (predicate: Waiter["predicate"], description: string) => Promise<JsonRpcMessage>
   readonly close: () => Promise<number>
   readonly stderr: () => string
@@ -283,11 +284,13 @@ function spawnAcp(input: { readonly env: Record<string, string | undefined> }): 
     return new Promise<JsonRpcMessage>((resolve, reject) => waiters.push({ predicate, resolve, reject, description }))
   }
 
-  const write = async (message: JsonRpcRequest) => {
+  const writeRaw = async (data: string | Uint8Array) => {
     if (inputClosed) throw new Error("ACP stdin is closed")
-    await child.stdin.write(encoder.encode(`${JSON.stringify(message)}\n`))
+    await child.stdin.write(typeof data === "string" ? encoder.encode(data) : data)
     await child.stdin.flush()
   }
+
+  const write = (message: JsonRpcRequest) => writeRaw(`${JSON.stringify(message)}\n`)
 
   const request = <T>(method: string, params?: unknown) => {
     const id = nextID++
@@ -304,6 +307,7 @@ function spawnAcp(input: { readonly env: Record<string, string | undefined> }): 
     pid: child.pid,
     exited: child.exited,
     request,
+    writeRaw,
     waitForMessage: take,
     async close() {
       if (!inputClosed) {
