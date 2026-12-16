@@ -48,7 +48,7 @@ $env:OPENCODE_RUNE_CLI_VERSION = $CliVersion
 
 Push-Location $desktopDir
 try {
-    & (Join-Path $desktopDir 'apps/installer/scripts/package.ps1') -Out $Out -Profile release -Arch $Arch -NoPgo
+    & (Join-Path $desktopDir 'apps/installer/scripts/package.ps1') -Out $Out -Profile release-thin -Arch $Arch -NoPgo
     if ($LASTEXITCODE -ne 0) { throw 'package.ps1 failed' }
 } finally {
     Remove-Item Env:OPENCODE_RUNE_LOCAL_CLI -ErrorAction SilentlyContinue

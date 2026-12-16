@@ -46,7 +46,7 @@
 # windows-<arch>-setup.
 param(
     [Parameter(Mandatory)] [string] $Out,
-    [ValidateSet('release', 'dev')] [string] $Profile = 'release',
+    [ValidateSet('release', 'release-thin', 'dev')] [string] $Profile = 'release',
     [ValidateSet('', 'x64', 'arm64')] [string] $Arch = '',
     [string] $Cargo = 'cargo',
     [string] $Payload = '',
@@ -71,8 +71,19 @@ if (-not $Arch) { $Arch = $hostArch }
 $cross = $Arch -ne $hostArch
 $triple = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }[$Arch]
 if ($cross) { $target = Join-Path $target $triple }
-$bin = Join-Path $target ($(if ($Profile -eq 'release') { 'release' } else { 'debug' }))
-$flags = @(if ($Profile -eq 'release') { '--release' }) + @(if ($cross) { '--target', $triple })
+$isReleaseProfile = $Profile -in @('release', 'release-thin')
+$profileDir = switch ($Profile) {
+    'release'      { 'release' }
+    'release-thin' { 'release-thin' }
+    default        { 'debug' }
+}
+$profileFlags = switch ($Profile) {
+    'release'      { @('--release') }
+    'release-thin' { @('--profile', 'release-thin') }
+    default        { @() }
+}
+$bin = Join-Path $target $profileDir
+$flags = $profileFlags + @(if ($cross) { '--target', $triple })
 $stem = if ($env:OPENCODE_RUNE_BUNDLE_ID -eq 'com.anvilcode.desktop') {
     "Anvil-Code-$version-windows-$Arch"
 } else {
@@ -99,7 +110,7 @@ if ($Payload) {
     $wantNoPgo = $NoPgo -or $env:OPENCODE_NO_PGO -eq '1' -or $env:OPENCODE_RUNE_PGO_USE -eq '0' -or $env:GITHUB_HEAD_REF -match 'no-profile'
     $wantOneFile = $env:OPENCODE_RUNE_ONE_FILE -eq '1' -or $env:GITHUB_HEAD_REF -match 'one-file'
 
-    if ($Profile -ne 'release' -and ($PgoTrain -or $NoPgo -or $PgoProfile -or $PgoStamp)) {
+    if (-not $isReleaseProfile -and ($PgoTrain -or $NoPgo -or $PgoProfile -or $PgoStamp)) {
         throw "PGO switches (-PgoTrain, -NoPgo, -PgoProfile, -PgoStamp) require -Profile release (got -Profile $Profile)."
     }
     if ($isTrain -and $wantNoPgo) {
@@ -122,7 +133,7 @@ if ($Payload) {
     $env:OPENCODE_RUNE_BUNDLE_ASSETS = '1'
     try {
         # A release app is the shipped build: its profile-guided optimisation profile comes with it.
-        if ($Profile -eq 'release') {
+        if ($isReleaseProfile) {
             # A pull request from a branch with "symbols" in its name (or OPENCODE_RUNE_SYMBOLS=1) builds
             # the shipped code with line tables and leaves its PDB in -Out, for profilers that name the
             # source (perf/README.md). Only the debug directory of the exe differs from a build without:
@@ -147,6 +158,7 @@ if ($Payload) {
             $releaseParams = @{
                 Cargo   = $Cargo
                 Target  = $triple
+                Profile = $Profile
                 Package = if ($thin) { 'opencode-desktop-library' } else { 'opencode-desktop' }
             }
             if ($NoPgo) { $releaseParams.NoPgo = $true }
@@ -159,9 +171,9 @@ if ($Payload) {
             if ($LASTEXITCODE -ne 0) { throw 'the release build failed' }
             # Always build the thin loader cleanly without PGO instrumentation (`release.ps1` restores
             # CARGO_TARGET_<TRIPLE>_RUSTFLAGS in its finally block).
-            if ($thin) { Invoke-Cargo @('build', '--release', '-p', 'opencode-desktop-thin', '--target', $triple) }
+            if ($thin) { Invoke-Cargo (@('build', '-p', 'opencode-desktop-thin', '--target', $triple) + $profileFlags) }
             # release.ps1 always names the target, so the app is under target/<triple>/ even when native.
-            $appBin = if ($cross) { $bin } else { Join-Path $target "$triple/release" }
+            $appBin = if ($cross) { $bin } else { Join-Path $target "$triple/$profileDir" }
         } else {
             $thin = $false
             Invoke-Cargo (@('build', '-p', 'opencode-desktop') + $flags)
@@ -256,7 +268,7 @@ if ($Payload) {
     Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
 
     if ($StageOnly) {
-        if ($Profile -eq 'release' -and $symbols) {
+        if ($isReleaseProfile -and $symbols) {
             Copy-Item (Join-Path $appBin $(if ($thin) { 'opencode_desktop_app.pdb' } else { 'opencode_desktop.pdb' })) $Out
         }
         $stagedFiles = @(if ($thin) { $exe, (Join-Path $stage 'opencode-desktop.dll') } else { $exe })
@@ -279,7 +291,7 @@ if ($Payload) {
     $embed = $tarZst
     Remove-Item -Recurse -Force $stage
     # The PDB keeps the name its image looks for beside itself: the library's, which holds the app.
-    if ($Profile -eq 'release' -and $symbols) { Copy-Item (Join-Path $appBin $(if ($thin) { 'opencode_desktop_app.pdb' } else { 'opencode_desktop.pdb' })) $Out }
+    if ($isReleaseProfile -and $symbols) { Copy-Item (Join-Path $appBin $(if ($thin) { 'opencode_desktop_app.pdb' } else { 'opencode_desktop.pdb' })) $Out }
 }
 
 $env:OPENCODE_RUNE_SETUP_PAYLOAD = $embed

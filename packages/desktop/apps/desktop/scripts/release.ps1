@@ -52,6 +52,7 @@ param(
     [string] $Cargo = 'cargo',
     [string] $Package = 'opencode-desktop',
     [string] $Features = '',
+    [ValidateSet('release', 'release-thin')] [string] $Profile = 'release',
     [switch] $StaleProfileOk,
     [switch] $NoPgo,
     [switch] $Instrument,
@@ -334,9 +335,10 @@ try {
     if ($flags) { [Environment]::SetEnvironmentVariable($name, (@($before) + $flags | Where-Object { $_ }) -join ' ') }
     $parts = $Cargo -split ' '
     $targetArgs = @('--target', $triple)
+    $profileArgs = if ($Profile -eq 'release-thin') { @('--profile', 'release-thin') } else { @('--release') }
     $featureArgs = if ($Features) { @('--features', $Features) } else { @() }
-    & $parts[0] @($parts | Select-Object -Skip 1) build --release -p $Package @targetArgs @featureArgs
-    if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed" }
+    & $parts[0] @($parts | Select-Object -Skip 1) build @profileArgs -p $Package @targetArgs @featureArgs
+    if ($LASTEXITCODE -ne 0) { throw "cargo build $($profileArgs -join ' ') failed" }
 } finally {
     [Environment]::SetEnvironmentVariable($name, $before)
 }
