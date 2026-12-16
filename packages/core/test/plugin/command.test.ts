@@ -17,6 +17,7 @@ import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 import { host } from "./host"
 import PROMPT_INITIALIZE from "../../src/plugin/command/initialize.txt"
+import PROMPT_LEARN from "../../src/plugin/command/learn.txt"
 import PROMPT_REVIEW from "../../src/plugin/command/review.txt"
 
 const directory = AbsolutePath.make("/repo/packages/app")
@@ -33,7 +34,7 @@ const it = testEffect(
 )
 
 describe("CommandPlugin.Plugin", () => {
-  it.effect("registers built-in init and review commands", () =>
+  it.effect("registers built-in init, learn, and review commands", () =>
     Effect.gen(function* () {
       const command = yield* Command.Service
       const prompts: {
@@ -78,11 +79,23 @@ describe("CommandPlugin.Plugin", () => {
         name: "review",
         description: "review changes [commit|branch|pr], defaults to uncommitted",
       })
+      expect(yield* command.get("learn")).toMatchObject({
+        name: "learn",
+        description: "save a correction or fix as a project rule or reusable skill",
+      })
       yield* command.execute({
         name: "init",
         invocation: {
           sessionID: Session.ID.make("ses_test"),
           prompt: { text: "extra context", files: [{ uri: "file:///tmp/context.md" }] },
+          delivery: "queue",
+        },
+      })
+      yield* command.execute({
+        name: "learn",
+        invocation: {
+          sessionID: Session.ID.make("ses_test"),
+          prompt: { text: "  remember this  " },
           delivery: "queue",
         },
       })
@@ -114,6 +127,11 @@ describe("CommandPlugin.Plugin", () => {
         {
           text: PROMPT_INITIALIZE.replace("${path}", project).replaceAll("$ARGUMENTS", "extra context"),
           files: [{ uri: "file:///tmp/context.md" }],
+          delivery: "queue",
+        },
+        {
+          text: PROMPT_LEARN.replace("${path}", project).replaceAll("$ARGUMENTS", () => "remember this"),
+          files: undefined,
           delivery: "queue",
         },
         {

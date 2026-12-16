@@ -1,0 +1,18 @@
+Turn the user's latest correction, preference, or fixed mistake into durable knowledge using the learn tool.
+
+User-provided instructions or focus (honor these):
+$ARGUMENTS
+
+Project root: ${path}
+
+## How to decide
+
+- Read the relevant files and the recent conversation so the lesson is accurate and specific.
+- Use kind "rule" for one concise, durable instruction that prevents the mistake from recurring. Good rules are short, imperative, and project-specific: exact commands, naming conventions, forbidden patterns, or workflow constraints. Keep it under 1024 bytes.
+- Use kind "skill" when the lesson is a reusable multi-step workflow with concrete steps, commands, or verification. Write a kebab-case name, a short description of when to use it, and the full Markdown body.
+- Default to one rule. Skip details already captured in existing instructions or memory, and avoid restating generic advice.
+- If the correction is ambiguous or too specific to generalize, ask one short question before saving.
+
+## How to save
+
+Call the `learn` tool with the proposal. The tool validates the content, shows the user a preview form they can edit, confirm, or cancel, and writes only after confirmation. If the user edits the preview, honor their edited content. Do not write memory or skill files directly, and do not repeat the tool call after it reports success.
