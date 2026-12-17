@@ -392,3 +392,41 @@ pub(super) fn mini_anvil_icon() -> El {
     }
     canvas(shape).key("anvil-mini-icon").size(16.0, 16.0)
 }
+
+/// Draws an animated pixel arrow badge pointing down/up above the mascot when an update is available or downloading.
+pub(super) fn draw_update_badge(mut shape: Shape, cx: f32, cy: f32, t: f32, downloading: bool, dark: bool) -> Shape {
+    let bounce = if downloading {
+        ((t * 12.0).sin() * 2.0).round()
+    } else {
+        ((t * 5.0).sin() * 1.5).round()
+    };
+    let y = cy + bounce;
+
+    // Glowing badge background bubble
+    let gold = if dark { hex("#f5ba56") } else { hex("#d97706") };
+    let glow = if dark { hex("#fef3c7").alpha(0.35) } else { hex("#f59e0b").alpha(0.25) };
+    let core_arrow = if dark { hex("#18181b") } else { hex("#ffffff") };
+
+    shape = rect_px(shape, cx - 7.0, y - 7.0, 14.0, 14.0, glow);
+    shape = rect_px(shape, cx - 6.0, y - 6.0, 12.0, 12.0, gold);
+
+    if downloading {
+        // Spinning or pulsing download indicator
+        let phase = ((t * 8.0) as usize) % 4;
+        let (dx, dy) = match phase {
+            0 => (0.0, -2.0),
+            1 => (2.0, 0.0),
+            2 => (0.0, 2.0),
+            _ => (-2.0, 0.0),
+        };
+        shape = rect_px(shape, cx - 2.0 + dx, y - 2.0 + dy, 4.0, 4.0, core_arrow);
+    } else {
+        // Pixel arrow pointing down to the crab
+        shape = rect_px(shape, cx - 1.0, y - 4.0, 2.0, 4.0, core_arrow);
+        shape = rect_px(shape, cx - 3.0, y, 6.0, 2.0, core_arrow);
+        shape = rect_px(shape, cx - 2.0, y + 2.0, 4.0, 1.0, core_arrow);
+        shape = rect_px(shape, cx - 1.0, y + 3.0, 2.0, 1.0, core_arrow);
+    }
+
+    shape
+}

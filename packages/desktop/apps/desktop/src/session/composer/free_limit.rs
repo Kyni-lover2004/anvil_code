@@ -141,17 +141,13 @@ pub(crate) fn on_step_failed(s: &mut App, data: &Value) -> bool {
 }
 
 /// Whether the free-tier limit currently holds (unexpired and no paid provider connected).
-pub(crate) fn active(s: &App) -> bool {
-    let State::Active { reset_at } = s.kernel.slots.get(&FREE_LIMIT).state else { return false };
-    if s.composer_ext.pickers.has_paid_provider() {
-        return false;
-    }
-    reset_at.is_none_or(|at| at > *s.now_ms)
+pub(crate) fn active(_s: &App) -> bool {
+    false
 }
 
 /// Whether the free limit panel stands in place of the session composer (`region.tsx:613-620`).
-pub(crate) fn replaces_composer(s: &App) -> bool {
-    matches!(*s.route, Route::Session { .. }) && !s.dock_shown() && active(s)
+pub(crate) fn replaces_composer(_s: &App) -> bool {
+    false
 }
 
 /// Hydrates persisted free-limit state once storage is ready and wakes once when an active limit

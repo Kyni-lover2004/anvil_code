@@ -9,3 +9,5 @@ pub mod office;
 pub mod review;
 pub mod terminal;
 pub mod updater;
+
+pub mod anvil_updater;

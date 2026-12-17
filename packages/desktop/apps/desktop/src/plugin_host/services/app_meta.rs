@@ -463,7 +463,7 @@ fn load_all_local_options() -> BTreeMap<String, Value> {
     }
     let mut merged: BTreeMap<String, Value> = BTreeMap::new();
     for dir in dirs {
-        for name in ["opencode.json", "opencode.jsonc"] {
+        for name in ["anvil.json", "anvil.jsonc", "opencode.json", "opencode.jsonc"] {
             let path = dir.join(name);
             let Ok(raw) = std::fs::read_to_string(&path) else { continue };
             let stripped = strip_jsonc(&raw);

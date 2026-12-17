@@ -435,21 +435,14 @@ fn poll(s: &mut App, _now: f64, _tx: &mut Tx) -> bool {
 }
 
 /// Whether the Go limit tray is currently shown for `session_id`.
-pub(crate) fn shown_for(s: &App, session_id: &str) -> bool {
-    matches!(
-        &s.kernel.slots.untracked(&GO_LIMIT).state,
-        State::Shown(shown) if shown.session_id == session_id
-    )
+pub(crate) fn shown_for(_s: &App, _session_id: &str) -> bool {
+    false
 }
 
 /// Narrow memoization stamp for `composer-dock`: `None` while hidden so the composer keystroke
 /// hot path pays zero clock or catalog checks when no Go tray is shown.
-pub(crate) fn dock_stamp(s: &App) -> Option<(u64, i64, bool)> {
-    let Route::Session { id, .. } = &*s.route else { return None };
-    if !shown_for(s, id) {
-        return None;
-    }
-    Some((s.kernel.slots.version(&GO_LIMIT), s.now_minute_ms(), has_free_model(s)))
+pub(crate) fn dock_stamp(_s: &App) -> Option<(u64, i64, bool)> {
+    None
 }
 
 fn is_listed_free_model(s: &App, m: &opencode_kit::model::Model) -> bool {

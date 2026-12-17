@@ -76,6 +76,7 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     slot.now_seen.set(now);
     let base_t = (now - start).max(0.0) as f32;
 
+    crate::surfaces::anvil_updater::poll_tick();
     let (activity, attention, errored) = detect_activity(s);
     if activity.is_work() {
         slot.had_work.set(true);
@@ -236,6 +237,79 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
         shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, cur_act, state, if reduced { 0.0 } else { t }, reduced, p.dark);
     }
 
+    let update_status = crate::surfaces::anvil_updater::current_status();
+    let is_downloading = matches!(update_status, crate::surfaces::anvil_updater::UpdateStatus::Downloading { .. });
+    let update_available = !matches!(update_status, crate::surfaces::anvil_updater::UpdateStatus::Idle | crate::surfaces::anvil_updater::UpdateStatus::Checking);
+
+    let mut update_btn: Option<El> = None;
+    if update_available {
+        let (btn_text, btn_sub) = match &update_status {
+            crate::surfaces::anvil_updater::UpdateStatus::Available { short_commit, message, .. } => {
+                ("Update Ready", format!("{short_commit} • {message}"))
+            }
+            crate::surfaces::anvil_updater::UpdateStatus::Downloading { progress, asset_name } => {
+                ("Downloading...", format!("{asset_name} ({:.0}%)", progress * 100.0))
+            }
+            crate::surfaces::anvil_updater::UpdateStatus::ReadyToRestart { .. } => {
+                ("Restart to Apply", "Update staged. Click to restart.".into())
+            }
+            crate::surfaces::anvil_updater::UpdateStatus::Error(e) => {
+                ("Retry Update", e.clone())
+            }
+            _ => ("Update", "New version available".into()),
+        };
+
+        // Stylized Anvil Code update button sitting directly above the character
+        let glow_anim = if is_downloading { 1.0 } else { ((t * 4.0).sin() * 0.5 + 0.5) };
+        let accent = hex("#f5ba56");
+        let border_col = if p.dark { accent.alpha(0.4 + glow_anim * 0.4) } else { accent };
+
+        let btn = row()
+            .key("sidebar-anvil-update-btn")
+            .w(width - 16.0)
+            .mx(8.0)
+            .mb(6.0)
+            .px(10.0)
+            .py(6.0)
+            .gap(8.0)
+            .center_y()
+            .radius(6.0)
+            .fill(if p.dark { hex("#201e19") } else { hex("#fef8ed") })
+            .border(1.0, border_col)
+            .hover(if p.dark { hex("#2a2720") } else { hex("#fdedd2") })
+            .press(if p.dark { hex("#332f26") } else { hex("#fce2b8") })
+            .cursor(rune::Cursor::Pointer)
+            .on_press(|_app: &mut App, tx: &mut Tx| {
+                crate::surfaces::anvil_updater::trigger_update_and_restart(tx);
+            })
+            .child(
+                el()
+                    .key("anvil-upd-icon")
+                    .size(16.0, 16.0)
+                    .center()
+                    .child(rune::icon(&rune_theme_opencode::icons::ARROW_DOWN_TO_LINE, 13.0).color(accent))
+            )
+            .child(
+                col()
+                    .gap(1.0)
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .child(
+                        text(btn_text)
+                            .font(TextStyle::new(11.5, 600.0).lh(14.0))
+                            .color(if p.dark { hex("#fef3c7") } else { hex("#92400e") })
+                    )
+                    .child(
+                        text(btn_sub)
+                            .font(TextStyle::new(10.0, 400.0).lh(12.0))
+                            .color(p.faint)
+                            .truncate()
+                    )
+            );
+        update_btn = Some(btn);
+    }
+
     let meadow_canvas = canvas(shape).key("sidebar-meadow-canvas").w(width).h(MEADOW_H).clip_soft(0.0);
 
     let (status_dot, status_label) = if attention {
@@ -271,7 +345,7 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
         }))
         .child(el().key("anvil-status-dot").size(6.0, 6.0).radius(3.0).fill(status_dot));
 
-    col().key("sidebar-meadow-inner").w(width).child(meadow_canvas).child(hairline).child(brand_bar)
+    col().key("sidebar-meadow-inner").w(width).children(update_btn).child(meadow_canvas).child(hairline).child(brand_bar)
 }
 
 /// Renders the bottom-left pixel meadow, fireflies, context-linked mascot, and Anvil Code brand bar.
