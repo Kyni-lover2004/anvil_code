@@ -123,6 +123,26 @@ fn build_agent() -> ureq::Agent {
     )
 }
 
+/// Release assets are shared across platforms; only accept one built for the current OS.
+fn asset_matches_platform(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    #[cfg(target_os = "windows")]
+    {
+        (name.ends_with(".exe") || name.ends_with(".zip"))
+            && !name.contains("mac") && !name.contains("darwin") && !name.contains("linux")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        (name.ends_with(".dmg") || name.ends_with(".zip") || name.ends_with(".tar.gz"))
+            && (name.contains("mac") || name.contains("darwin") || name.contains("osx"))
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        (name.ends_with(".appimage") || name.ends_with(".tar.gz"))
+            && (name.contains("linux") || !name.contains("windows"))
+    }
+}
+
 fn perform_check() -> Result<Option<UpdateStatus>, String> {
     let agent = build_agent();
 
@@ -169,20 +189,7 @@ fn perform_check() -> Result<Option<UpdateStatus>, String> {
                         if let Some(assets) = rel["assets"].as_array() {
                             for a in assets {
                                 let name = a["name"].as_str().unwrap_or("");
-                                #[cfg(target_os = "windows")]
-                                if name.ends_with(".exe") || name.ends_with(".zip") {
-                                    download_url = a["browser_download_url"].as_str().map(String::from);
-                                    asset_name = Some(name.to_string());
-                                    break 'outer;
-                                }
-                                #[cfg(target_os = "macos")]
-                                if name.ends_with(".dmg") || name.ends_with(".zip") || name.ends_with(".tar.gz") {
-                                    download_url = a["browser_download_url"].as_str().map(String::from);
-                                    asset_name = Some(name.to_string());
-                                    break 'outer;
-                                }
-                                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-                                if name.ends_with(".AppImage") || name.ends_with(".tar.gz") {
+                                if asset_matches_platform(name) {
                                     download_url = a["browser_download_url"].as_str().map(String::from);
                                     asset_name = Some(name.to_string());
                                     break 'outer;
@@ -233,9 +240,8 @@ pub fn trigger_update_and_restart(tx: &mut rune::Tx) {
                     })
                     .ok();
             } else {
-                // If it's a new commit without a binary asset on github releases,
-                // we can trigger git pull if running in git repo or relaunch
-                let _ = std::process::Command::new("git").args(["pull", "--rebase"]).status();
+                // No installer for this platform (a source build). Relaunch only: the working
+                // directory may be any user project and must never be touched with git pull.
                 crate::workspace::lifecycle::background_notice::relaunch(tx);
             }
         }
