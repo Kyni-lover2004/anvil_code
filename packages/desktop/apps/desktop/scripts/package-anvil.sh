@@ -5,7 +5,7 @@ set -euo pipefail
 
 DESKTOP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 REPO_DIR="$(cd "$DESKTOP_DIR/../.." && pwd)"
-CLI_VERSION="${ANVIL_CLI_VERSION:-2.5.1-anvil.1}"
+CLI_VERSION="${ANVIL_CLI_VERSION:-2.5.1-anvil.2}"
 APP_DIR="${ANVIL_APP_DIR:-$(cd "$DESKTOP_DIR/../../.." && pwd)/Anvil Code.app}"
 PROFILE="${ANVIL_CARGO_PROFILE:-release-thin}"
 GHOSTTY_LIB="${GHOSTTY_VT_LIB:-/Users/egor/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"

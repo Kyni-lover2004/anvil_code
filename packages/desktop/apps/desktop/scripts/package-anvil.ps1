@@ -4,7 +4,7 @@ param(
     [string] $Out = '',
     [ValidateSet('x64', 'arm64')] [string] $Arch = 'x64',
     [string] $AppVersion = '2.5.1',
-    [string] $CliVersion = '2.5.1-anvil.1',
+    [string] $CliVersion = '2.5.1-anvil.2',
     [switch] $SkipInstall
 )
 $ErrorActionPreference = 'Stop'

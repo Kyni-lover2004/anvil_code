@@ -388,6 +388,19 @@ fn run_version(binary: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
 }
 
+/// Whether an already staged CLI matches the bundled one. A rebuild under the same version
+/// still produces a different binary, so compare length and modification time instead of trusting
+/// the version directory alone.
+fn staged_matches(source: &Path, destination: &Path) -> bool {
+    let (Ok(src), Ok(dst)) = (std::fs::metadata(source), std::fs::metadata(destination)) else {
+        return false;
+    };
+    if !dst.is_file() || src.len() != dst.len() {
+        return false;
+    }
+    src.modified().ok().zip(dst.modified().ok()).is_some_and(|(src_at, dst_at)| src_at <= dst_at)
+}
+
 /// installCli (packages/desktop/src/main/service/desktop-cli.ts:132-155): atomically copies
 /// the bundled CLI to <data>/cli/<version>-<arch>/opencode-cli[.exe] so running servers never
 /// lock the app bundle during updates.
@@ -395,7 +408,7 @@ fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
     let data = crate::dirs::data().ok_or_else(|| "App data directory unavailable".to_owned())?;
     let directory = data.join("cli").join(stage_name(version));
     let destination = directory.join(executable_name());
-    if destination.is_file() {
+    if staged_matches(source, &destination) {
         return Ok(destination);
     }
     std::fs::create_dir_all(&directory).map_err(|e| format!("Failed creating CLI stage dir: {e}"))?;

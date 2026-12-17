@@ -61,7 +61,7 @@ jobs:
             $publish = 'true'
           }
           "app_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "cli_version=$ver-anvil.1" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "cli_version=$ver-anvil.2" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "release_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "publish=$publish" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
