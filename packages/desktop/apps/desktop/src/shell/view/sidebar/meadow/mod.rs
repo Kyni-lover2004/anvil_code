@@ -76,6 +76,7 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     slot.now_seen.set(now);
     let base_t = (now - start).max(0.0) as f32;
 
+    crate::surfaces::anvil_updater::sync_waker((*s.waker).clone());
     crate::surfaces::anvil_updater::poll_tick();
     let (activity, attention, errored) = detect_activity(s);
     if activity.is_work() {
