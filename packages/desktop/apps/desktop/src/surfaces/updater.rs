@@ -8,9 +8,19 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub use opencode_feature_updater::{
     BuildInfo, Polled, StateView, Updater, UpdaterConfig, UpdaterHost, arm_relaunch_on_quit,
-    finish_quit, handoff_quit, installs_on_quit, poll, poll_owed, shared_enabled,
-    supports_install_on_quit,
+    finish_quit, handoff_quit, installs_on_quit, poll, poll_owed,
 };
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn supports_install_on_quit(app: &App) -> bool {
+    !crate::anvil_updater::active() && opencode_feature_updater::supports_install_on_quit(app)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn shared_enabled() -> bool {
+    if crate::anvil_updater::active() { return crate::anvil_updater::enabled(); }
+    opencode_feature_updater::shared_enabled()
+}
 
 #[cfg(target_arch = "wasm32")]
 pub fn shared_enabled() -> bool {
@@ -105,7 +115,7 @@ fn state_from_view(view: StateView) -> UpdaterState {
 /// Where the updater stands, as a typed contract `UpdaterState` (`None` when unavailable).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn state_record(s: &App) -> Option<UpdaterState> {
-    opencode_feature_updater::state_view(s).map(state_from_view)
+    crate::anvil_updater::state_view(s).map(state_from_view)
 }
 
 /// Where the updater stands, as the `UpdaterState` plugin record (`Data::Nil` when unavailable).
@@ -117,7 +127,7 @@ pub fn state_data(s: &App) -> Data {
 /// `Updater:CheckAsync()`: checks now and completes `done` with the `UpdaterState` record.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn check_async(s: &App, done: TypedCompleter<UpdaterState>) {
-    opencode_feature_updater::check_with(s, move |view| match view {
+    crate::anvil_updater::check(s, move |view| match view {
         Some(v) => done.resolve(state_from_view(v)),
         // Preserve legacy `null` settlement if `features/updater` drops a waiting check ticket.
         None => done.into_raw().complete(Data::Nil),
@@ -128,7 +138,7 @@ pub fn check_async(s: &App, done: TypedCompleter<UpdaterState>) {
 /// resolves `done` with `None` (`null`) on hand-off or an error string.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn install_async(s: &App, done: TypedCompleter<Option<String>>) {
-    opencode_feature_updater::install_with(s, move |err| {
+    crate::anvil_updater::install_with(s, move |err| {
         done.resolve(err);
     });
 }
@@ -184,7 +194,7 @@ pub fn check_with_dialog(s: &mut App) {
         let restart_label = msg("dialog.restart", "Restart");
         let later_label = msg("dialog.later", "Later");
         let waker = (*s.waker).clone();
-        opencode_feature_updater::check_with(s, move |view| {
+        crate::anvil_updater::check(s, move |view| {
             let guard = guard;
             let Some(view) = view else { return };
             match view.phase {
@@ -295,6 +305,7 @@ pub(crate) fn sync_auto_check_pref() {
     let enabled = crate::plugin_host::stores::text("updater", "plugin.updater", "autoCheck")
         .and_then(|raw| parse_bool_pref(&raw))
         .unwrap_or(true);
+    crate::anvil_updater::auto(enabled);
     opencode_feature_updater::set_auto_check(enabled);
 }
 
@@ -327,7 +338,7 @@ pub fn start_if_packaged(s: &mut App) {
     {
         sync_auto_check_pref();
         sync_install_on_quit_pref();
-        opencode_feature_updater::start_if_packaged(s);
+        if !crate::anvil_updater::active() { opencode_feature_updater::start_if_packaged(s); }
     }
     #[cfg(target_arch = "wasm32")]
     let _ = s;
@@ -339,6 +350,7 @@ pub fn start_if_packaged(s: &mut App) {
 pub(crate) fn revision(s: &App) -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if crate::anvil_updater::active() { return crate::anvil_updater::revision(); }
         s.kernel.slots.get(&UPDATER).revision()
     }
     #[cfg(target_arch = "wasm32")]
@@ -352,6 +364,7 @@ pub(crate) fn revision(s: &App) -> u64 {
 pub(crate) fn revision_untracked(s: &App) -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if crate::anvil_updater::active() { return crate::anvil_updater::revision(); }
         s.kernel.slots.untracked(&UPDATER).revision()
     }
     #[cfg(target_arch = "wasm32")]
@@ -366,6 +379,7 @@ pub(crate) fn revision_untracked(s: &App) -> u64 {
 pub(crate) fn progress_revision_untracked(s: &App) -> u64 {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if crate::anvil_updater::active() { return crate::anvil_updater::revision(); }
         s.kernel.slots.untracked(&UPDATER).progress_revision()
     }
     #[cfg(target_arch = "wasm32")]
@@ -450,6 +464,7 @@ pub(crate) fn toast_pressed(s: &mut App, id: u64, button: UpdateButton, tx: &mut
 pub(crate) fn menu_item() -> MenuItem {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if crate::anvil_updater::active() { return crate::anvil_updater::menu_item(); }
         progress::menu_item()
     }
     #[cfg(target_arch = "wasm32")]
@@ -702,6 +717,7 @@ impl Feature<App> for UpdaterFeature {
     }
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
+        builder.register_slot(&crate::anvil_updater::OBSERVER);
         builder.register_slot(&UPDATER);
         builder.register_slot(&UPDATER_NOTICE);
         builder.register_slot(&progress::WATCH);
@@ -713,7 +729,7 @@ impl Feature<App> for UpdaterFeature {
                 let err_title = crate::plugin_host::sources::builtin_message("updater", lang, "dialog.checkFailed.title")
                     .unwrap_or_else(|| opencode_i18n::t!("plugin.updater.dialog.checkFailed.title"))
                     .to_owned();
-                opencode_feature_updater::install_with(s, move |err| {
+                crate::anvil_updater::install_with(s, move |err| {
                     if let Some(err) = err {
                         eprintln!("updater: menu dialog install failed: {err}");
                         if CHECK_DIALOG_ACTIVE.compare_exchange(false, true, std::sync::atomic::Ordering::AcqRel, std::sync::atomic::Ordering::Acquire).is_ok() {
@@ -726,6 +742,7 @@ impl Feature<App> for UpdaterFeature {
                     }
                 });
             }
+            if crate::anvil_updater::active() { return crate::anvil_updater::poll(s, tx); }
             let polled = poll(s, tx);
             if polled != Polled::Unchanged {
                 progress::changed(s, tx);
@@ -746,7 +763,7 @@ impl Feature<App> for UpdaterFeature {
             polled != Polled::Unchanged
         });
         builder.schedule(crate::tick::stage::PERSIST_FLUSH, "updater.poll_owed", |s, _, _| {
-            poll_owed(s);
+            if !crate::anvil_updater::active() { poll_owed(s); }
             false
         });
         builder.add_close("updater.closing", |s| {

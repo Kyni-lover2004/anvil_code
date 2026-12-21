@@ -122,7 +122,7 @@ fn legacy_rune_product(version: &str) -> Product {
 }
 
 fn hand_back_legacy_scheme(p: &Product) -> Option<String> {
-    if p.scheme().eq_ignore_ascii_case(OPENCODE_SCHEME) {
+    if p.id() == crate::ANVIL_BUNDLE_ID || p.scheme().eq_ignore_ascii_case(OPENCODE_SCHEME) {
         return None;
     }
     hand_back_opencode()

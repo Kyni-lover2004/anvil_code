@@ -79,8 +79,8 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
 │   ├── features/workspace-tools/rune_mcp  ── Ограничение UI-инструментов только локальной машиной
 │   └── plugins/browser/{init.js,mcp.js}   ── Прекомпилированные .psbc действия браузера
     └── sidecar/
-        ├── mod.rs и shell_env.rs           ── Изоляция через service-anvil.json и общая opencode.db
-        └── cli.rs                          ── Встроенный opencode-cli v2.5.1-anvil.1 (channel=anvil)
+        ├── mod.rs и shell_env.rs           ── Изоляция через service-anvil.json и отдельная anvil-code/opencode.db
+        └── cli.rs                          ── Встроенный opencode-cli v2.5.1-anvil.3.g<sha> (channel=anvil)
 ```
 
 ### Основные технические решения
@@ -97,8 +97,8 @@ Anvil Code.app (macOS Bundle, com.anvilcode.desktop)
    - Встроенный движок браузера + [`plugin-browser`](packages/plugin-browser/src/skill.ts) с поддержкой `tabs`, `snapshot`, `click`, `fill`, `evaluate`, `wait`, `screenshot`, `console`, `network` и профилирования производительности/памяти.
 
 4. **Автономный сервер, вшитые возможности и оптимизированные скиллы**
-   - Скрипт [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) собирает `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) вместе с собственным `opencode-cli` (`OPENCODE_CHANNEL=anvil`, `2.5.1-anvil.1`) внутри `Contents/Resources/`, полным набором TCC-описаний в `Info.plist` и подписью бандла.
-   - Изолированная регистрация сервиса (`service-anvil.json` в [`service-config.ts`](packages/cli/src/services/service-config.ts) и [`sidecar/mod.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs)) исключает конфликты портов с OpenCode при сохранении общих проектов, сессий и провайдеров (`opencode.db` + `~/.config/opencode/opencode.json`).
+   - Скрипт [`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh) собирает `--profile release-thin` (`OPENCODE_RUNE_BUILD_CHANNEL=stable`, `com.anvilcode.desktop`) вместе с собственным `opencode-cli` (`OPENCODE_CHANNEL=anvil`, `2.5.1-anvil.3.g<sha>`) внутри `Contents/Resources/`, полным набором TCC-описаний в `Info.plist` и подписью бандла.
+   - [Отдельный профиль Anvil](SERVICE_GUIDE.md) хранит конфигурацию, авторизацию, кеш и историю в каталогах `anvil-code`. При первом запуске из старой общей базы копируются проекты и чаты V2. Заново подключите провайдеров. Для проекта используйте `anvil.json`, `anvil.jsonc` и `.anvil/`.
    - Встроенные дефолты (`ANVIL_DEFAULTS` в [`resolve.ts`](packages/core/src/flag/resolve.ts)): `todo`, `home_memory`, `full_codemode` (+ `agents`/`repl`/`wait`), `sqlite_fts`, `session_tools`, `compaction_jobs`, `sidebar_multi_select`, `mcp_apps`.
    - Улучшенные инструменты агента: LSP-рантайм и `diagnostics` ([`lsp.ts`](packages/core/src/lsp.ts), [`diagnostics.ts`](packages/core/src/tool/plugin/diagnostics.ts)), атомарный `multi_edit` ([`multi-edit.ts`](packages/core/src/tool/plugin/multi-edit.ts)), постраничный выбор PDF `pages` ([`pdf-pages.ts`](packages/core/src/tool/pdf-pages.ts)), контекст и режимы в `grep` ([`grep.ts`](packages/core/src/tool/plugin/grep.ts)), фильтрация доменов в `websearch` ([`websearch.ts`](packages/core/src/websearch.ts)), git worktree в `subagent` ([`subagent.ts`](packages/core/src/tool/plugin/subagent.ts)) и расширенный [`tool-input-repair.ts`](packages/core/src/plugin/tool-input-repair.ts).
    - 7 компактных практических скиллов (`systematic-debugging`, `verification-before-done`, `code-review`, `git-commit`, `web-research`, `frontend-ui-check`, `safe-refactor`) + сжатые описания и промпты в [`skill.ts`](packages/core/src/plugin/skill.ts).

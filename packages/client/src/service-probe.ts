@@ -40,8 +40,12 @@ function fail(message: string) {
  * specification and `roots()` in `packages/util/src/global-roots.ts`, so the client and server
  * always resolve the same registration path.
  */
+declare const OPENCODE_CHANNEL: string
 export function fallback() {
-  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), "opencode", "service.json")
+  const anvil = typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL === "anvil"
+  const appDirectory = anvil ? "anvil-code" : "opencode"
+  const serviceFile = anvil ? "service-anvil.json" : "service.json"
+  return join(process.env["XDG_STATE_HOME"] || join(homedir(), ".local", "state"), appDirectory, serviceFile)
 }
 
 /** Whether two registrations describe the same service instance. */

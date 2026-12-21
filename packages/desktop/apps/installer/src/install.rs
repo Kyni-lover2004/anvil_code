@@ -182,6 +182,9 @@ pub fn install(p: &Product, location: &InstallLocation, desktop_shortcut: bool, 
     // separate lock, so an unfinished stage never prevents a normal install.
     let _setup = prestage::exclusive(root, "setup.lock")?;
     location.revalidate(p)?;
+    let portable = updated && p.id() == win_install::ANVIL_BUNDLE_ID
+        && win_install::registered_product_for_root(p, root).is_none()
+        && !win_install::has_receipt(root);
     let staging = beside(root, &format!("setup-{}", std::process::id()));
     // Validate a cache hit or unpack the embedded archive while the running app closes.
     let has_prestage = prestage::present(root);
@@ -217,6 +220,12 @@ pub fn install(p: &Product, location: &InstallLocation, desktop_shortcut: bool, 
         }
         return Err(format!("{} is still running. Close it and try again.", p.name()));
     }
+    if let Err(error) = location.revalidate(p) {
+        if matches!(prepared, Prepared::Unpacked(_)) {
+            win_install::remove_dir(&staging);
+        }
+        return Err(error);
+    }
     let replaces_electron = location.atomic_receipt();
     let (preloaded, unpacked_app) = match prepared {
         Prepared::Preloaded(stage) => (swap(root, Source::Preloaded(stage), replaces_electron, log)?, None),
@@ -234,6 +243,10 @@ pub fn install(p: &Product, location: &InstallLocation, desktop_shortcut: bool, 
     }
     if let Err(e) = prestage::cleanup(root) {
         log(&format!("preload cleanup: {e}"));
+    }
+    if portable {
+        log("Updated portable Anvil Code without changing shortcuts or registration.");
+        return Ok(());
     }
     // Conservatively sweep superseded updater stages beside `root` now that `p.version()` is installed.
     sweep_superseded_updater_bundles(root, p.version());

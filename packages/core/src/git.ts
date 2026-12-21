@@ -1,5 +1,6 @@
 export * as Git from "./git.js"
 
+import { configBase } from "@opencode/util/profile"
 import os from "os"
 import path from "path"
 import { Cause, Context, Deferred, Effect, Exit, Layer, Option, Schedule, Schema } from "effect"
@@ -21,7 +22,7 @@ export class Repository extends Schema.Class<Repository>("Git.Repository")({
 
 // Included from $GIT_DIR/config via include.path (git >= 1.7.10); OpenCode owns
 // this file entirely, so updates are plain rewrites with no config parsing.
-const snapshotConfigFile = "opencode.gitconfig"
+const snapshotConfigFile = configBase + ".gitconfig"
 const snapshotConfigInclude = `[include]
 	path = ${snapshotConfigFile}
 `
@@ -261,7 +262,7 @@ const layer = Layer.effect(
         path.join(gitDir, "config.worktree"),
         path.join(commonDir, "packed-refs"),
         path.join(commonDir, "reftable", "tables.list"),
-        path.join(commonDir, "opencode"),
+        path.join(commonDir, configBase),
         ...(ref ? [path.join(commonDir, ref), path.join(gitDir, ref)] : []),
         process.env.GIT_CONFIG_GLOBAL || path.join(home, ".gitconfig"),
         path.join(process.env.XDG_CONFIG_HOME || path.join(home, ".config"), "git", "config"),

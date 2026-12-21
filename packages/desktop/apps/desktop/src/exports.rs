@@ -69,7 +69,9 @@ pub(crate) use crate::workspace::system::install;
 pub(crate) use crate::workspace::system::bundle;
 
 #[allow(unused_imports)]
-pub(crate) use crate::surfaces::{anvil_updater, browser, egg, files, glitch, review, terminal, updater};
+pub(crate) use crate::surfaces::{browser, egg, files, glitch, review, terminal, updater};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use crate::surfaces::anvil_updater;
 #[cfg(feature = "office")]
 pub(crate) use crate::surfaces::office;
 

@@ -673,7 +673,7 @@ fn probe_initial() -> Option<ConnectedService> {
 fn server_flags() -> (bool, bool) {
     let packaged = !cfg!(debug_assertions);
     let flag = |k: &str| std::env::var_os(k).is_some_and(|v| v == "1");
-    let reuse = !packaged && flag("OPENCODE_DESKTOP_REUSE_SERVER");
+    let reuse = !crate::dirs::is_anvil() && !packaged && flag("OPENCODE_DESKTOP_REUSE_SERVER");
     let isolated = !packaged && !reuse && flag("OPENCODE_DESKTOP_ISOLATED_SERVER");
     (reuse, isolated)
 }
@@ -687,8 +687,9 @@ fn registration_file(reuse: bool, isolated: bool, env: Option<&BTreeMap<String, 
         return service::state_dir_with(var).map(|d| d.join("opencode").join("service.json"));
     }
     let state = if isolated { crate::dirs::data()? } else { service::state_dir_with(var)? };
+    if crate::dirs::is_anvil() { return Some(state.join(crate::dirs::service_dir()).join("service-anvil.json")); }
     let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|v| v == "local");
-    let name = if local { "service-local.json" } else if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop") { "service-anvil.json" } else { "service.json" };
+    let name = if local { "service-local.json" } else { "service.json" };
     Some(state.join("opencode").join(name))
 }
 

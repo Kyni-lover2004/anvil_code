@@ -533,7 +533,7 @@ function globalDirectory(list, directory) {
     for (const e of list) {
         if (e && typeof e === "object" && e.type === "directory" && typeof e.path === "string") {
             const root = e.path.replace(/[/\\]+$/, "");
-            if (root.endsWith(".opencode")) {
+            if (root.endsWith(".opencode") || root.endsWith(".anvil")) {
                 return directory;
             }
             return root;

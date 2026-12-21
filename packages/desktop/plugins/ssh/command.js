@@ -392,32 +392,44 @@ command.failureDetail = function failureDetail(code, stdout, stderr) {
     return parts.join("\n");
 };
 
-const DUMP_REGISTRATIONS =
-    'for file in "${XDG_STATE_HOME:-$HOME/.local/state}"/opencode/service*.json; do\n' +
-    '  if [ ! -f "$file" ]; then continue; fi\n' +
-    "  alive=unknown\n" +
-    '  pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\' "$file" 2>/dev/null | head -n 1 || true)\n' +
-    '  if [ -n "$pid" ]; then\n' +
-    '    if kill -0 "$pid" 2>/dev/null; then alive=1; else alive=0; fi\n' +
-    "  fi\n" +
-    "  printf 'OPENCODE_SSH_REGISTRATION_BEGIN alive=%s\\n' \"$alive\"\n" +
-    '  cat "$file"\n' +
-    "  printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'\n" +
-    "done\n";
+function registration(anvil) {
+    const target = anvil ? "anvil-code/service-anvil.json" : "opencode/service*.json";
+    const dump =
+        'for file in "${XDG_STATE_HOME:-$HOME/.local/state}"/' + target + '; do\n' +
+        '  if [ ! -f "$file" ]; then continue; fi\n' +
+        "  alive=unknown\n" +
+        '  pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p\' "$file" 2>/dev/null | head -n 1 || true)\n' +
+        '  if [ -n "$pid" ]; then\n' +
+        '    if kill -0 "$pid" 2>/dev/null; then alive=1; else alive=0; fi\n' +
+        "  fi\n" +
+        "  printf 'OPENCODE_SSH_REGISTRATION_BEGIN alive=%s\\n' \"$alive\"\n" +
+        '  cat "$file"\n' +
+        "  printf '\\nOPENCODE_SSH_REGISTRATION_END\\n'\n" +
+        "done\n";
 
-const REGISTRATION =
-    'status=""\n' +
-    'if [ -n "${cli:-}" ]; then\n' +
-    '  status=$("$cli" service status 2>/dev/null || true)\n' +
-    "fi\n" +
-    'if [ -n "$status" ]; then\n' +
-    "  printf 'OPENCODE_SSH_STATUS=%s\\n' \"$status\"\n" +
-    "fi\n" +
-    DUMP_REGISTRATIONS;
+    return (
+        'status=""\n' +
+        'if [ -n "${cli:-}" ]; then\n' +
+        '  status=$("$cli" service status 2>/dev/null || true)\n' +
+        "fi\n" +
+        'if [ -n "$status" ]; then\n' +
+        "  printf 'OPENCODE_SSH_STATUS=%s\\n' \"$status\"\n" +
+        "fi\n" +
+        dump
+    );
+}
 
 // The CLI on PATH, the managed one, or one this app installed, plus any live service registration
 // (even if no CLI was found on PATH or `service status` didn't report a URL).
-command.discoverScript = function discoverScript() {
+command.discoverScript = function discoverScript(anvil) {
+    if (anvil) {
+        return (
+            'set -eu\ncli=$(command -v anvil || true)\n' +
+            'if [ -z "$cli" ]; then cli="$HOME/.anvil/bin/anvil"; fi\n' +
+            'case "$("$cli" --version 2>/dev/null || true)" in *-anvil.*) printf \'OPENCODE_SSH_CLI=%s\\n\' "$cli";; *) cli="";; esac\n' +
+            registration(true)
+        );
+    }
     return (
         'set -eu\n' +
         'cli=$(command -v opencode || true)\n' +
@@ -428,7 +440,7 @@ command.discoverScript = function discoverScript() {
         "  done\n" +
         "fi\n" +
         'if [ -n "$cli" ]; then printf \'OPENCODE_SSH_CLI=%s\\n\' "$cli"; fi\n' +
-        REGISTRATION
+        registration(false)
     );
 };
 
@@ -454,12 +466,12 @@ command.binaryPath = function binaryPath(version) {
     return `$HOME/.opencode/desktop-ssh/${version}/opencode`;
 };
 
-command.startCliScript = function startCliScript(cliPath) {
-    return `set -eu\ncli=${command.quote(cliPath)}\n"$cli" service start\n` + REGISTRATION;
+command.startCliScript = function startCliScript(cliPath, anvil) {
+    return `set -eu\ncli=${command.quote(cliPath)}\n"$cli" service start\n` + registration(anvil);
 };
 
 command.startScript = function startScript(version) {
-    return `set -eu\ncli="${command.binaryPath(version)}"\n"$cli" service start\n` + REGISTRATION;
+    return `set -eu\ncli="${command.binaryPath(version)}"\n"$cli" service start\n` + registration(false);
 };
 
 command.versionScript = function versionScript(cmd) {

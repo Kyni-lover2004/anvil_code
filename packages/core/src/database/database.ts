@@ -7,6 +7,7 @@ import type { SqlClient } from "effect/sql"
 import { Global } from "@opencode/util/global"
 import { closeSync, existsSync, openSync } from "node:fs"
 import { chmod } from "node:fs/promises"
+import { isAnvil } from "@opencode/util/profile"
 import { isAbsolute, join } from "path"
 import { DatabaseMigration } from "./migration.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -32,7 +33,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/st
 // cross-object I/O.
 // Only a database file the user opens imports their legacy auth.json; in-memory and injected databases belong to
 // embedders and tests, which must not pick up the user's credentials.
-const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentials = false) =>
+const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentials = false, history?: string) =>
   Layer.effect(
     Service,
     Effect.gen(function* () {
@@ -46,7 +47,7 @@ const databaseLayer = (lock: Effect.Effect<Semaphore.Semaphore>, legacyCredentia
         yield* db.run("PRAGMA foreign_keys = ON")
       }
       const semaphore = yield* lock
-      yield* semaphore.withPermit(DatabaseMigration.apply(db, { legacyCredentials }))
+      yield* semaphore.withPermit(DatabaseMigration.apply(db, { legacyCredentials, history }))
 
       return { db }
     }).pipe(Effect.orDie),
@@ -67,16 +68,19 @@ function lockFor(filename: string) {
 export function layer(options: Options = { path: ":memory:" }) {
   return Layer.unwrap(
     Effect.gen(function* () {
-      const provide = (filename: string) =>
+      const provide = (filename: string, history?: string) =>
         (filename === ":memory:"
           ? databaseLayer(Semaphore.make(1))
-          : databaseLayer(Effect.succeed(lockFor(filename)), true)
+          : databaseLayer(Effect.succeed(lockFor(filename)), !isAnvil, history)
         ).pipe(Layer.provide(sqliteLayer({ filename })))
       const filename = options.path ?? ":memory:"
       if (filename === ":memory:") return provide(filename)
-      const file = isAbsolute(filename) ? filename : join((yield* Global.Service).data, filename)
+      const data = (yield* Global.Service).data
+      const file = isAbsolute(filename) ? filename : join(data, filename)
       yield* Effect.promise(() => restrictToOwner(file))
-      return provide(file)
+      const history =
+        isAnvil && file === join(data, "opencode.db") ? join(data, "..", "opencode", "opencode.db") : undefined
+      return provide(file, history)
     }),
   )
 }

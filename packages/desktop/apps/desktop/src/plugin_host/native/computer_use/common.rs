@@ -5,6 +5,9 @@ pub(super) fn max_width(args: &Value) -> u32 {
     args.get("maxWidth").and_then(Value::as_u64).unwrap_or(1440).clamp(640, 2048) as u32
 }
 
+pub(super) const COORDINATES: &str =
+    "For an image pixel (u, v), use screen x = captureX + u * logicalWidth / imageWidth and y = captureY + v * logicalHeight / imageHeight.";
+
 /// Converts tightly packed RGBA pixels to RGB.
 pub(super) fn rgba_to_rgb(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
     let pixels = (width as usize).checked_mul(height as usize).ok_or("Image dimensions overflow")?;
@@ -36,11 +39,12 @@ pub(super) fn encode_jpeg(
     if rgb.len() < expected {
         return Err("Captured RGB buffer is too small".into());
     }
-    let (dst_w, dst_h, pixels) = if width <= max_w {
+    let edge = width.max(height);
+    let (dst_w, dst_h, pixels) = if edge <= max_w {
         (width, height, rgb)
     } else {
-        let dst_w = max_w;
-        let dst_h = ((height as u64 * max_w as u64 + width as u64 / 2) / width as u64).max(1) as u32;
+        let scale = |n: u32| ((u64::from(n) * u64::from(max_w) + u64::from(edge) / 2) / u64::from(edge)).max(1) as u32;
+        let (dst_w, dst_h) = (scale(width), scale(height));
         let scaled = downscale_bilinear(&rgb, width, height, dst_w, dst_h);
         (dst_w, dst_h, scaled)
     };

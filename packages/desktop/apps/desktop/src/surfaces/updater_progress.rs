@@ -112,7 +112,7 @@ fn dispatch(s: &mut App, event: Event, tx: Option<&mut Tx>) {
         Effect::None => {}
         Effect::Check => {
             let deliver = s.deliverer();
-            let ticket = opencode_feature_updater::check_with(s, move |view| {
+            let ticket = crate::anvil_updater::check(s, move |view| {
                 deliver(Box::new(move |app: &mut App, tx: &mut Tx| dispatch(app, Event::Settled(view), Some(tx))));
             });
             // A check answered at once shows only its answer.
@@ -144,7 +144,7 @@ fn dispatch(s: &mut App, event: Event, tx: Option<&mut Tx>) {
                 tx.animated();
             }
         }
-        Effect::Forget(ticket) => opencode_feature_updater::forget_check(s, ticket),
+        Effect::Forget(ticket) => crate::anvil_updater::cancel_check(s, ticket),
     }
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn pressed(s: &mut App, id: u64, button: UpdateButton, tx: &mut Tx) {
 /// Restarts into the ready update or opens its download; a failure says why in a toast.
 pub(crate) fn install(s: &mut App) {
     let deliver = s.deliverer();
-    opencode_feature_updater::install_with(s, move |err| {
+    crate::anvil_updater::install_with(s, move |err| {
         let Some(err) = err else { return };
         deliver(Box::new(move |app: &mut App, tx: &mut Tx| {
             tx.instant();
@@ -241,6 +241,16 @@ fn megabytes(bytes: u64) -> String {
 /// What Settings › Updates says under Check for updates while a download or staging step runs.
 /// Mirrors `plugins/updater/init.js`'s `progressLine`.
 pub(crate) fn summary(app: &App) -> Option<String> {
+    if crate::anvil_updater::active() {
+        let view = crate::anvil_updater::view();
+        return match view.phase {
+            "downloading" => Some(msg("pill.updating", "Updating {{percent}}%")
+                .replace("{{percent}}", &percent(view.progress.unwrap_or_default()))),
+            "installing" => Some(msg("pill.preparing", "Preparing…")),
+            "error" => view.error,
+            _ => None,
+        };
+    }
     let service = app.kernel.slots.untracked(&UPDATER).service()?;
     let service = service.borrow();
     let version = service.staging_version_now()?;

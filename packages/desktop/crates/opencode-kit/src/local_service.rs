@@ -90,6 +90,12 @@ fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));
     let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|c| c == "local");
     let custom = CUSTOM_REGISTRATION.get().map(String::as_str);
+    if custom == Some("service-anvil.json") {
+        return [
+            xdg("XDG_STATE_HOME", &[".local", "state"]),
+            xdg("XDG_CONFIG_HOME", &[".config"]),
+        ].into_iter().flatten().map(|d| d.join("anvil-code").join("service-anvil.json")).collect();
+    }
     let registration = if local {
         "service-local.json"
     } else {
@@ -276,8 +282,12 @@ pub fn discover_local_reach(default: &Server, registered_up: Option<bool>) -> (S
 fn explicit_env_url() -> bool {
     static EXPLICIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *EXPLICIT.get_or_init(|| {
-        std::env::var_os("OPENCODE_SERVER_URL")
+        !anvil() && std::env::var_os("OPENCODE_SERVER_URL")
             .is_some_and(|v| v.to_str().is_some_and(|v| !v.trim().is_empty()))
     })
 }
 
+
+pub(crate) fn anvil() -> bool {
+    CUSTOM_REGISTRATION.get().is_some_and(|s| s == "service-anvil.json")
+}

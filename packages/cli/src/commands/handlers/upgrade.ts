@@ -1,5 +1,6 @@
 import { intro, log, outro, spinner } from "@clack/prompts"
 import { Effect, Option } from "effect"
+import { isAnvil } from "@opencode/util/profile"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { Updater } from "../../services/updater"
@@ -11,6 +12,7 @@ export default Runtime.handler(
   Commands.commands.upgrade,
   Effect.fn("cli.upgrade")(
     function* (input) {
+      if (isAnvil) return yield* Effect.fail(new Error("The Anvil CLI is managed by Anvil Code Desktop."))
       intro("Upgrade")
       const updater = yield* Updater.Service
       const method = Option.getOrUndefined(input.method) ?? (yield* updater.method())

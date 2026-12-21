@@ -145,10 +145,14 @@ impl app_binding::Service for AppHost {
         &self,
         _ctx: &mut HostCtx<'_>,
     ) -> JsResult<Encoded<BTreeMap<String, serde_json::Value>>> {
-        let map: BTreeMap<String, serde_json::Value> = match self.vmx.half.resolved_options() {
+        let mut map: BTreeMap<String, serde_json::Value> = match self.vmx.half.resolved_options() {
             serde_json::Value::Object(m) => m.into_iter().collect(),
             _ => BTreeMap::new(),
         };
+        // Product identity takes precedence over plugin options from a connected server.
+        if matches!(self.vmx.half.id.as_ref(), "ssh" | "wsl") {
+            map.insert("anvilProfile".into(), (option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop")).into());
+        }
         Ok(Encoded::Value(map))
     }
 

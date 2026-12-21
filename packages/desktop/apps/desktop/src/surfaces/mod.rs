@@ -10,4 +10,5 @@ pub mod review;
 pub mod terminal;
 pub mod updater;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod anvil_updater;

@@ -166,7 +166,7 @@ mod macos {
         if source_str.contains(['\0', '\r', '\n']) {
             return InstallResult::Failed("Bundled opencode-cli path contains invalid characters.".into());
         }
-        let target = Path::new(SYSTEM_TARGET);
+        let target = Path::new(if crate::dirs::is_anvil() { "/usr/local/bin/anvil" } else { SYSTEM_TARGET });
         if std::fs::symlink_metadata(target).is_ok_and(|m| m.file_type().is_dir()) {
             return InstallResult::Failed(format!("{} is a directory", target.display()));
         }
@@ -265,7 +265,8 @@ end run"#;
         let home = rune::dirs::home_from(|k| std::env::var_os(k)).ok_or_else(|| {
             std::io::Error::new(std::io::ErrorKind::NotFound, "Home directory unavailable")
         })?;
-        let target = home.join(".opencode").join("bin").join("opencode");
+        let command = if crate::dirs::is_anvil() { "anvil" } else { "opencode" };
+        let target = home.join(format!(".{command}")).join("bin").join(command);
         install_symlink_direct(source, &target)?;
         Ok(target)
     }

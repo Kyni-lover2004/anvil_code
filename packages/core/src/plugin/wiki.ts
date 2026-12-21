@@ -1,5 +1,6 @@
 export * as WikiPlugin from "./wiki.js"
 
+import { projectDirectory } from "@opencode/util/profile"
 import { ToolFailure } from "@opencode/ai/effect"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Effect, Schema } from "effect"
@@ -243,12 +244,12 @@ export const Plugin = define({
           name: "wiki_refresh",
           options: { codemode: false, permission: "edit" },
           description:
-            "Rebuild or incrementally update the workspace live wiki in .opencode/wiki from docs and code symbols. Returns what was written, removed and left unchanged.",
+            "Rebuild or incrementally update the workspace live wiki in the project wiki directory from docs and code symbols. Returns what was written, removed and left unchanged.",
           input: RefreshInput,
           output: RefreshOutput,
           execute: (input, context) =>
             Effect.gen(function* () {
-              yield* assert("edit", [".opencode/wiki"], context)
+              yield* assert("edit", [projectDirectory + "/wiki"], context)
               const result = yield* wiki.refresh(input).pipe(Effect.mapError(wikiFailure("refresh")))
               return { output: result, content: renderRefresh(result), metadata: { status: result.status } }
             }),

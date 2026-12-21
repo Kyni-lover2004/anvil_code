@@ -21,11 +21,13 @@ module.exports = plugin.defineApp((ctx) => {
     const System = ctx.GetService("System");
     const Server = ctx.GetService("Server");
     const App = ctx.GetService("App");
+    const anvil = App.PluginOptions().anvilProfile === true;
     const I18n = ctx.GetService("I18n");
 
     // `wsl.exe` from System32, or `--wsl-exe` (a missing one reads as WSL not installed).
     const program = App.Arg("wsl-exe") || "wsl.exe";
     const packaged = App.Channel !== "local";
+    const discover = anvil ? runtime.ANVIL_DISCOVER_SCRIPT : runtime.DISCOVER_SCRIPT;
 
     // The saved distros (`servers`), read leniently: a record without a distro is skipped, one
     // without an id gets `wsl:<distro>`. Earlier versions saved them as JSON text.
@@ -233,7 +235,7 @@ module.exports = plugin.defineApp((ctx) => {
 
     // Where the distro's OpenCode is and what version it runs. Any version that runs will do.
     async function inspectCli(distro) {
-        const [out, err] = await wsl(runtime.sh(runtime.DISCOVER_SCRIPT, distro), runtime.TIMEOUT);
+        const [out, err] = await wsl(runtime.sh(discover, distro), runtime.TIMEOUT);
         if (!out) {
             return [null, err];
         }
@@ -305,7 +307,7 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     async function installCli(distro, attempt) {
-        const script = runtime.installScript(Server.Version() || "");
+        const script = anvil ? null : runtime.installScript(Server.Version() || "");
         if (!script) {
             dispatch({ type: "job.failed", distro, attempt, message: I18n.T("error.installOpencode") });
             return;
@@ -430,7 +432,7 @@ module.exports = plugin.defineApp((ctx) => {
             failure: null,
         };
         sidecars[attempt] = side;
-        const [out, err] = await wsl(runtime.sh(runtime.DISCOVER_SCRIPT, distro), runtime.TIMEOUT);
+        const [out, err] = await wsl(runtime.sh(discover, distro), runtime.TIMEOUT);
         // A stop that came before the process had started: it's gone now.
         if (side.stops.length > 0) {
             delete sidecars[attempt];
@@ -456,7 +458,7 @@ module.exports = plugin.defineApp((ctx) => {
         const process = Process.Spawn({
             program,
             args: runtime.inDistro(["bash", "-se"], distro),
-            stdin: runtime.sidecarScript(path, side.password, port, packaged),
+            stdin: runtime.sidecarScript(path, side.password, port, packaged, anvil),
             env: { WSL_UTF8: "1" },
         });
         side.process = process;

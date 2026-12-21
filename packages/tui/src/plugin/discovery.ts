@@ -1,3 +1,4 @@
+import { projectDirectory } from "@opencode/util/profile"
 import { readdir, stat } from "node:fs/promises"
 import path from "node:path"
 import { localSource } from "@opencode/plugin/source"
@@ -6,9 +7,9 @@ import { isMissingPath, localProjectDirectory, projectConfigDirectories } from "
 export { localSource }
 
 export async function localPluginDirectories(cwd: string, configDirectory: string) {
-  const projectDirectory = await localProjectDirectory(cwd)
-  const projectConfig = path.join(projectDirectory, ".opencode")
-  const directories = [configDirectory, ...projectConfigDirectories(projectDirectory, cwd)]
+  const projectRoot = await localProjectDirectory(cwd)
+  const projectConfig = path.join(projectRoot, projectDirectory)
+  const directories = [configDirectory, ...projectConfigDirectories(projectRoot, cwd)]
   const exists = await Promise.all(
     directories.map(async (directory) => {
       if (directory === configDirectory || directory === projectConfig) return true

@@ -1,8 +1,9 @@
+import { projectDirectory } from "@opencode/util/profile"
 import { Option, Schema } from "effect"
 import type { ScanResult, ScannedFile } from "./scan.js"
 import type { Symbol } from "./symbols.js"
 
-export const WIKI_DIRECTORY = ".opencode/wiki"
+export const WIKI_DIRECTORY = projectDirectory + "/wiki"
 
 export const LIMITS = {
   maxPageBytes: 48 * 1024,

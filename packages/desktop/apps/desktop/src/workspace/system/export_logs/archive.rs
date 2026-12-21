@@ -70,13 +70,13 @@ pub(super) fn server_log_roots(data_dir: Option<&Path>, home: &str) -> Vec<PathB
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME")
         && !xdg.is_empty()
     {
-        push(PathBuf::from(xdg).join("opencode").join("log"));
+        push(PathBuf::from(xdg).join(crate::dirs::service_dir()).join("log"));
     }
     if !home.is_empty() {
-        push(Path::new(home).join(".local").join("share").join("opencode").join("log"));
+        push(Path::new(home).join(".local").join("share").join(crate::dirs::service_dir()).join("log"));
     }
     if let Some(data) = data_dir {
-        push(data.join("opencode").join("log"));
+        push(data.join(crate::dirs::service_dir()).join("log"));
     }
     roots
 }

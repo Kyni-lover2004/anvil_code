@@ -36,6 +36,11 @@ runtime.quote = function quote(value) {
 runtime.DISCOVER_SCRIPT =
     'cli=""\nif [ -z "$cli" ] && [ -x "$HOME/.opencode/bin/opencode" ]; then cli="$HOME/.opencode/bin/opencode"; fi\nif [ -n "$cli" ]; then printf \'%s\\n\' "$cli"; fi\n';
 
+runtime.ANVIL_DISCOVER_SCRIPT =
+    'cli=$(command -v anvil || true)\n' +
+    'if [ -z "$cli" ]; then cli="$HOME/.anvil/bin/anvil"; fi\n' +
+    'case "$("$cli" --version 2>/dev/null || true)" in *-anvil.*) printf \'%s\\n\' "$cli";; esac\n';
+
 runtime.versionScript = function versionScript(command) {
     return `if [ -x ${command} ]; then ${command} --version 2>/dev/null || true; fi\n`;
 };
@@ -58,7 +63,7 @@ runtime.installScript = function installScript(version) {
 };
 
 // The server's script: off the Windows PATH, a password, no file watcher, `serve` on `port`.
-runtime.sidecarScript = function sidecarScript(opencode, password, port, packaged) {
+runtime.sidecarScript = function sidecarScript(opencode, password, port, packaged, anvil) {
     return [
         "set -euo pipefail",
         'cd "$HOME" || cd /',
@@ -67,7 +72,7 @@ runtime.sidecarScript = function sidecarScript(opencode, password, port, package
         "export WSLENV=",
         "export OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=true",
         "export OPENCODE_CLIENT=desktop",
-        `export OPENCODE_SERVER_PASSWORD=${runtime.quote(password)}`,
+        `export ${anvil ? "ANVIL_PASSWORD" : "OPENCODE_SERVER_PASSWORD"}=${runtime.quote(password)}`,
         'export XDG_STATE_HOME="$HOME/.local/state"',
         `exec ${runtime.quote(opencode)} --log-level ${packaged ? "warn" : "info"} serve --hostname 0.0.0.0 --port ${port}`,
     ].join("\n");

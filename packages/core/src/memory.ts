@@ -1,3 +1,4 @@
+import { projectDirectory } from "@opencode/util/profile"
 import { randomUUID } from "crypto"
 import path from "path"
 import { Effect, Schema, Semaphore } from "effect"
@@ -64,7 +65,7 @@ export type StoreError = StorageError | CorruptError
 export function storeFor(scope: Scope, roots: Pick<Roots, "projectDirectory" | "configDirectory">): Store {
   const directory =
     scope === "project"
-      ? path.join(roots.projectDirectory, ".opencode", "memory")
+      ? path.join(roots.projectDirectory, projectDirectory, "memory")
       : path.join(roots.configDirectory, "memory")
   return {
     scope,
@@ -77,7 +78,7 @@ export function storeFor(scope: Scope, roots: Pick<Roots, "projectDirectory" | "
 export function skillPath(scope: Scope, roots: Pick<Roots, "projectDirectory" | "configDirectory">, name: string) {
   const base =
     scope === "project"
-      ? path.join(roots.projectDirectory, ".opencode", "skills")
+      ? path.join(roots.projectDirectory, projectDirectory, "skills")
       : path.join(roots.configDirectory, "skills")
   return path.join(base, name, "SKILL.md")
 }

@@ -35,7 +35,7 @@ pub fn has_explicit_server() -> bool {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            std::env::var_os("OPENCODE_SERVER_URL")
+            !crate::dirs::is_anvil() && std::env::var_os("OPENCODE_SERVER_URL")
                 .and_then(|v| v.into_string().ok())
                 .is_some_and(|v| !v.trim().is_empty())
         }

@@ -200,12 +200,83 @@ fn validate_location(
             root.display()
         ));
     }
+    if p.id() == crate::ANVIL_BUNDLE_ID {
+        check_anvil_contents(root)?;
+    }
     match mode {
         InstallMode::SideBySide => Ok(()),
         InstallMode::Official { spec }
         | InstallMode::ReplaceElectron { spec, .. }
         | InstallMode::AdoptLegacyRune { spec } => check_channel_contents(*spec, root),
     }
+}
+
+// Setup swaps the whole folder, including for portable ZIP updates. Check on selection
+// and again immediately before the swap, even when an older client launched setup.
+fn check_anvil_contents(root: &Path) -> Result<(), String> {
+    use std::fs;
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE: u32 = 0x400;
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut empty = true;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        empty = false;
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        let meta = entry.metadata().map_err(|e| e.to_string())?;
+        if meta.file_attributes() & REPARSE != 0 {
+            return Err(format!(
+                "Unexpected link in Anvil Code installation: {name}"
+            ));
+        }
+        if name == "i18n" && meta.is_dir() {
+            for file in fs::read_dir(entry.path()).map_err(|e| e.to_string())? {
+                let file = file.map_err(|e| e.to_string())?;
+                let meta = file.metadata().map_err(|e| e.to_string())?;
+                let path = file.path();
+                if !meta.is_file()
+                    || meta.file_attributes() & REPARSE != 0
+                    || !matches!(
+                        path.extension().and_then(|v| v.to_str()),
+                        Some("txt" | "spans")
+                    )
+                {
+                    return Err(format!(
+                        "Unexpected file in Anvil Code installation: {}",
+                        path.display()
+                    ));
+                }
+            }
+        } else if !meta.is_file()
+            || !matches!(
+                name.as_str(),
+                EXE | crate::DLL
+                    | "opencode-cli.exe"
+                    | "opencode-cli.version"
+                    | "notification-icon.png"
+                    | "license"
+                    | "third_party_notices.md"
+                    | ru::RECEIPT
+            )
+        {
+            return Err(format!(
+                "Move unrelated files outside the Anvil Code folder: {name}"
+            ));
+        }
+    }
+    if !empty
+        && !(root.join(EXE).is_file()
+            && root.join("opencode-cli.exe").is_file()
+            && fs::read_to_string(root.join("opencode-cli.version"))
+                .is_ok_and(|v| v.contains("-anvil.")))
+    {
+        return Err("Choose an empty folder or an existing Anvil Code installation.".into());
+    }
+    Ok(())
 }
 
 fn inside(path: &Path, base: &Path) -> bool {

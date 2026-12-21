@@ -24,6 +24,7 @@ module.exports = plugin.defineApp((ctx) => {
     const System = ctx.GetService("System");
     const Server = ctx.GetService("Server");
     const App = ctx.GetService("App");
+    const anvil = App.PluginOptions().anvilProfile === true;
     const I18n = ctx.GetService("I18n");
     const Askpass = ctx.GetService("Askpass");
 
@@ -437,7 +438,7 @@ module.exports = plugin.defineApp((ctx) => {
     async function bootstrap(attempt, target) {
         const args = command.sshArgs(target);
         args.push(target.host, "sh -l -s");
-        const found = await ssh(attempt, args, command.discoverScript(), 600);
+        const found = await ssh(attempt, args, command.discoverScript(anvil), 600);
         if (!found) {
             return;
         }
@@ -452,7 +453,7 @@ module.exports = plugin.defineApp((ctx) => {
         }
         const discoveredCli = command.parseCli(found.stdout);
         if (discoveredCli) {
-            const startedExisting = await ssh(attempt, args, command.startCliScript(discoveredCli), 600);
+            const startedExisting = await ssh(attempt, args, command.startCliScript(discoveredCli, anvil), 600);
             if (!startedExisting) {
                 return;
             }
@@ -463,6 +464,10 @@ module.exports = plugin.defineApp((ctx) => {
                     return;
                 }
             }
+        }
+        if (anvil) {
+            fail(attempt, command.failure(discoveredCli ? "service" : "unpublished"));
+            return;
         }
         const probe = await ssh(attempt, args, command.PROBE_SCRIPT, 600);
         if (!probe) {

@@ -54,7 +54,7 @@ describe("workflow engine", () => {
     const spec: Workflow.Spec = {
       steps: [
         { id: "step1" as Workflow.StepID, action: { type: "code", code: "true" } },
-        { id: "step2" as Workflow.StepID, needs: ["step1" as Workflow.StepID], when: Workflow.Condition.make("steps.step1.status == 'failed'"), action: { type: "code", code: "ignored" } },
+        { id: "step2" as Workflow.StepID, needs: ["step1" as Workflow.StepID], when: Workflow.Condition.make({ type: "step", step: Workflow.StepID.make("step1"), status: "failed" }), action: { type: "code", code: "ignored" } },
       ],
     }
     const validation = Workflow.validate("cond-wf", spec)

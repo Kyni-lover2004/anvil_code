@@ -86,7 +86,7 @@ fn screenshot(args: &Value, policy: &Policy) -> McpResult {
     let mut cmd = Command::new("/usr/sbin/screencapture");
     cmd.arg("-x").arg("-t").arg("png");
     if let Some(wid) = args.get("windowID").and_then(Value::as_u64) {
-        cmd.arg("-l").arg(wid.to_string());
+        cmd.args(["-o", "-l"]).arg(wid.to_string());
     } else if let Some(disp) = args.get("display").and_then(Value::as_u64) {
         cmd.arg("-D").arg(disp.to_string());
     }
@@ -132,20 +132,36 @@ fn screenshot(args: &Value, policy: &Policy) -> McpResult {
         }
     };
 
-    let meta_jxa = run_jxa(
+    let meta_jxa = match run_jxa(
         r#"ObjC.import("CoreGraphics"); ObjC.import("AppKit");
-        function run() {
-          var b = $.CGDisplayBounds($.CGMainDisplayID());
+        function run(argv) {
+          var a = JSON.parse(argv[0]);
           var f = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-          return JSON.stringify({
-            logicalWidth: b.size.width,
-            logicalHeight: b.size.height,
-            frontmostApp: f ? ObjC.unwrap(f.localizedName) : null
-          });
+          var result = { frontmostApp: f ? ObjC.unwrap(f.localizedName) : null };
+          if (a.windowID) {
+            var list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionIncludingWindow, a.windowID));
+            if (!list.count) throw Error("The captured window closed");
+            var rect = ObjC.deepUnwrap(list.objectAtIndex(0).objectForKey("kCGWindowBounds"));
+            result.captureX = rect.X;
+            result.captureY = rect.Y;
+            result.logicalWidth = rect.Width;
+            result.logicalHeight = rect.Height;
+          } else {
+            var screen = $.NSScreen.screens.objectAtIndex((a.display || 1) - 1);
+            var id = ObjC.unwrap(screen.deviceDescription.objectForKey("NSScreenNumber"));
+            var b = $.CGDisplayBounds(id);
+            result.captureX = b.origin.x;
+            result.captureY = b.origin.y;
+            result.logicalWidth = b.size.width;
+            result.logicalHeight = b.size.height;
+          }
+          return JSON.stringify(result);
         }"#,
-        &json!({}),
-    )
-    .unwrap_or_else(|_| json!({}));
+        args,
+    ) {
+        Ok(v) => v,
+        Err(e) => return McpResult::error(e),
+    };
 
     let img_w = parse_sips_dim(&bytes.1, "pixelWidth");
     let img_h = parse_sips_dim(&bytes.1, "pixelHeight");
@@ -157,12 +173,14 @@ fn screenshot(args: &Value, policy: &Policy) -> McpResult {
         frontmost.is_some()
     };
     let meta = json!({
+        "captureX": meta_jxa["captureX"],
+        "captureY": meta_jxa["captureY"],
         "logicalWidth": meta_jxa.get("logicalWidth").cloned().unwrap_or(Value::Null),
         "logicalHeight": meta_jxa.get("logicalHeight").cloned().unwrap_or(Value::Null),
         "imageWidth": img_w,
         "imageHeight": img_h,
         "frontmostApp": if frontmost_allowed { meta_jxa.get("frontmostApp").cloned().unwrap_or(Value::Null) } else { Value::Null },
-        "coordinateNote": "Pass computer_click (x, y) in logical screen coordinates (0..logicalWidth, 0..logicalHeight)."
+        "coordinateNote": super::common::COORDINATES
     });
     McpResult::with_image(meta.to_string(), b64, "image/jpeg")
 }
@@ -229,9 +247,16 @@ fn click(args: &Value) -> McpResult {
     function run(argv) {
       if (!$.AXIsProcessTrusted()) return JSON.stringify({ error: "AX" });
       var a = JSON.parse(argv[0]);
-      var b = $.CGDisplayBounds($.CGMainDisplayID());
-      var x = Math.max(0, Math.min(b.size.width - 1, Number(a.x)));
-      var y = Math.max(0, Math.min(b.size.height - 1, Number(a.y)));
+      ObjC.import("AppKit");
+      var x = Number(a.x), y = Number(a.y);
+      var displays = $.NSScreen.screens, inside = false;
+      for (var i = 0; i < displays.count; i++) {
+        var id = ObjC.unwrap(displays.objectAtIndex(i).deviceDescription.objectForKey("NSScreenNumber"));
+        var b = $.CGDisplayBounds(id);
+        if (x >= b.origin.x && x < b.origin.x + b.size.width &&
+            y >= b.origin.y && y < b.origin.y + b.size.height) inside = true;
+      }
+      if (!inside) throw Error("Point is outside all connected displays");
       var pt = { x: x, y: y };
       var right = a.button === "right";
       var downT = right ? $.kCGEventRightMouseDown : $.kCGEventLeftMouseDown;

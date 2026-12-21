@@ -36,7 +36,7 @@ pub(super) fn maybe_push(app: &App, p: &Pal, sections: &mut Vec<El>) {
 fn updater_phase(app: &App) -> Option<&'static str> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        opencode_feature_updater::state_view(app).map(|v| v.phase)
+        crate::anvil_updater::state_view(app).map(|v| v.phase)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -121,7 +121,7 @@ fn disabled_description(error: Option<&str>) -> String {
 fn updater_error(app: &App) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        opencode_feature_updater::state_view(app).and_then(|v| v.error)
+        crate::anvil_updater::state_view(app).and_then(|v| v.error)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -219,7 +219,7 @@ fn view(app: &App, p: &Pal) -> El {
         let lit_auto = crate::settings::search::reveal_of(app, "settings-auto-check");
         rows.push(crate::settings::pages::revealed(p, lit_auto, 20.0, auto_row));
 
-        if cfg!(any(target_os = "macos", windows)) || opencode_feature_updater::supports_install_on_quit(app) {
+        if !crate::anvil_updater::active() && (cfg!(any(target_os = "macos", windows)) || crate::updater::supports_install_on_quit(app)) {
             let quit_disabled = pref_disabled || phase == Some("download-required");
             let quit_on = !quit_disabled && install_on_quit_enabled();
             let quit_title = msg("installOnQuit.title", "Install updates on quit");
@@ -264,7 +264,7 @@ fn run_action(s: &mut App, tx: &mut Tx, action: &'static str) {
         #[cfg(not(target_arch = "wasm32"))]
         "install" => {
             let deliver = s.deliverer();
-            opencode_feature_updater::install_with(s, move |err| {
+            crate::anvil_updater::install_with(s, move |err| {
                 let Some(err) = err else { return };
                 deliver(Box::new(move |app: &mut App, tx: &mut Tx| {
                     tx.instant();

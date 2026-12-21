@@ -19,10 +19,10 @@ on:
     branches:
       - main
     paths:
-      - "packages/cli/**"
-      - "packages/core/**"
-      - "packages/schema/**"
-      - "packages/desktop/**"
+      - "packages/**"
+      - "patches/**"
+      - "bun.lock"
+      - "package.json"
       - ".github/workflows/build-macos.yml"
 
 permissions:
@@ -35,6 +35,10 @@ concurrency:
 jobs:
   macos-arm64:
     runs-on: macos-latest
+    env:
+      ANVIL_BUILD_NUMBER: ${{ github.run_number }}
+      OPENCODE_RUNE_COMMIT: ${{ github.sha }}
+      ANVIL_INPUT_VERSION: ${{ inputs.version }}
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -49,7 +53,7 @@ jobs:
             pre="false"
             publish="true"
           elif [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
-            ver="${{ inputs.version }}"
+            ver="$ANVIL_INPUT_VERSION"
             tag="macos-latest"
             pre="true"
             publish="${{ inputs.publish_release }}"
@@ -59,9 +63,10 @@ jobs:
             pre="true"
             publish="true"
           fi
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           {
             echo "app_version=$ver"
-            echo "cli_version=$ver-anvil.2"
+            echo "cli_version=$ver-anvil.3.g${GITHUB_SHA:0:12}"
             echo "release_tag=$tag"
             echo "prerelease=$pre"
             echo "publish=$publish"
@@ -105,6 +110,16 @@ jobs:
           hdiutil create -volname "Anvil Code" -srcfolder "dist-mac/Anvil Code.app" -ov -format UDZO "dist-mac/Anvil-Code-$ver-macos-arm64.dmg"
           ls -lh dist-mac
 
+      - name: Verify the update ZIP before publication
+        run: |
+          ver="${{ steps.meta.outputs.app_version }}"
+          dir="$(mktemp -d)"
+          ditto -x -k "dist-mac/Anvil-Code-$ver-macos-arm64.zip" "$dir"
+          app="$dir/Anvil Code.app"
+          codesign --verify --deep --strict '-R=identifier com.anvilcode.desktop' "$app"
+          test "$(cat "$app/Contents/Resources/anvil-commit")" = "$GITHUB_SHA"
+          test "$("$app/Contents/Resources/opencode-cli" --version)" = "opencode v${{ steps.meta.outputs.cli_version }}"
+
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -115,7 +130,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: steps.meta.outputs.publish == 'true'
+        if: steps.meta.outputs.publish == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -123,7 +138,12 @@ jobs:
           ver="${{ steps.meta.outputs.app_version }}"
           zip_file="dist-mac/Anvil-Code-$ver-macos-arm64.zip"
           dmg_file="dist-mac/Anvil-Code-$ver-macos-arm64.dmg"
-          notes=$(printf 'macOS Apple Silicon app bundle (`Anvil-Code-%s-macos-arm64.dmg` and auto-updater `.zip`) with bundled Anvil Code server.\n\n<!-- anvil-commit:%s -->' "$ver" "$GITHUB_SHA")
+          digest="$(shasum -a 256 "$zip_file" | cut -d ' ' -f1)"
+          notes=$(printf '%s\n' "macOS Apple Silicon app with bundled Anvil Code server." \
+            "<!-- anvil-commit:$GITHUB_SHA -->" \
+            "<!-- anvil-build:$GITHUB_RUN_NUMBER -->" \
+            "<!-- anvil-asset:${zip_file##*/} -->" \
+            "<!-- anvil-sha256:$digest -->")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$zip_file" "$dmg_file" --clobber
             gh release edit "$tag" --title "Anvil Code v$ver (macOS)" --notes "$notes"

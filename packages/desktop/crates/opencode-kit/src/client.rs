@@ -74,6 +74,7 @@ pub const DEFAULT_SERVER: &str = "http://127.0.0.1:4096";
 /// reaches another Mac's server through a tunnel sets it with `launchctl setenv`, so opening the
 /// app from Spotlight or a launcher still finds it), else [`DEFAULT_SERVER`].
 pub fn default_server() -> String {
+    if crate::local_service::anvil() { return "http://127.0.0.1:29089".into(); }
     // Public standalone client API; opencode-kit has no app config.rs layer.
     #[allow(clippy::disallowed_methods)]
     server_or_default(std::env::var("OPENCODE_SERVER_URL").ok())
@@ -191,8 +192,7 @@ impl Server {
         let clean = base.trim_end_matches('/').to_owned();
         // Public standalone client API; opencode-kit has no app config.rs layer.
         #[allow(clippy::disallowed_methods)]
-        let password = std::env::var("OPENCODE_SERVER_PASSWORD")
-            .ok()
+        let password = std::env::var(if crate::local_service::anvil() { "ANVIL_PASSWORD" } else { "OPENCODE_SERVER_PASSWORD" }).ok()
             .or_else(|| crate::local_service::password_for_base(&clean));
         let auth = password
             .filter(|p| !p.is_empty())

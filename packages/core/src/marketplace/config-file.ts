@@ -1,5 +1,6 @@
 export * as MarketplaceConfigFile from "./config-file.js"
 
+import { configBase, projectDirectory } from "@opencode/util/profile"
 import path from "path"
 import { randomUUID } from "node:crypto"
 import { applyEdits, modify, parse, type ParseError } from "jsonc-parser"
@@ -42,24 +43,24 @@ export function resolveTarget(input: {
   const { scope, location, global, fs } = input
   return Effect.gen(function* () {
     if (scope === "user") {
-      const candidates = [path.join(global.config, "opencode.json"), path.join(global.config, "opencode.jsonc")]
+      const candidates = [path.join(global.config, configBase + ".json"), path.join(global.config, configBase + ".jsonc")]
       const existing: string[] = []
       for (const candidate of candidates) {
         if (yield* fs.isFile(candidate)) existing.push(candidate)
       }
       return {
         scope,
-        configPath: existing.at(-1) ?? path.join(global.config, "opencode.jsonc"),
+        configPath: existing.at(-1) ?? path.join(global.config, configBase + ".jsonc"),
         skillsRoot: path.join(global.config, "skills"),
         registryPath: path.join(global.data, "marketplace", "installed.json"),
       } satisfies ScopeTarget
     }
     const project = location.directory
     const candidates = [
-      path.join(project, "opencode.json"),
-      path.join(project, "opencode.jsonc"),
-      path.join(project, ".opencode", "opencode.json"),
-      path.join(project, ".opencode", "opencode.jsonc"),
+      path.join(project, configBase + ".json"),
+      path.join(project, configBase + ".jsonc"),
+      path.join(project, projectDirectory, configBase + ".json"),
+      path.join(project, projectDirectory, configBase + ".jsonc"),
     ]
     let configPath: string | undefined
     for (const candidate of candidates) {
@@ -70,9 +71,9 @@ export function resolveTarget(input: {
     }
     return {
       scope,
-      configPath: configPath ?? path.join(project, "opencode.jsonc"),
-      skillsRoot: path.join(project, ".opencode", "skills"),
-      registryPath: path.join(project, ".opencode", "marketplace", "installed.json"),
+      configPath: configPath ?? path.join(project, configBase + ".jsonc"),
+      skillsRoot: path.join(project, projectDirectory, "skills"),
+      registryPath: path.join(project, projectDirectory, "marketplace", "installed.json"),
     } satisfies ScopeTarget
   }).pipe(
     Effect.mapError((error) => new OperationError({ message: Validation.errorText(error) })),

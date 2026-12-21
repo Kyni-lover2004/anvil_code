@@ -3,6 +3,7 @@ export const BUILTIN_IGNORED_DIRECTORIES: ReadonlySet<string> = new Set([
   ".hg",
   ".svn",
   ".opencode",
+  ".anvil",
   "node_modules",
   "bower_components",
   "dist",

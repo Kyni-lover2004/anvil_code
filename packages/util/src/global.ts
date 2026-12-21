@@ -8,9 +8,9 @@ import { Context, Effect, Layer } from "effect"
 import { roots } from "#global-roots"
 import { Flock } from "./flock.js"
 import { makeGlobalNode } from "./effect/app-node.js"
+import { appDirectory, configDirectory } from "./profile.js"
 
-const app = "opencode"
-const { data, cache, config, state, tmp } = roots(app)
+const { data, cache, config, state, tmp } = roots(appDirectory)
 
 const paths = {
   get home() {
@@ -76,7 +76,7 @@ const acquire = (input: Partial<Interface>) =>
 
 const layer = Layer.effect(
   Service,
-  Effect.suspend(() => acquire({ config: process.env.OPENCODE_CONFIG_DIR ?? Path.config })),
+  Effect.suspend(() => acquire({ config: configDirectory() ?? Path.config })),
 )
 
 export const node = makeGlobalNode({ service: Service, layer: layer, deps: [] })

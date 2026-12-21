@@ -4,13 +4,16 @@ param(
     [string] $Out = '',
     [ValidateSet('x64', 'arm64')] [string] $Arch = 'x64',
     [string] $AppVersion = '2.5.1',
-    [string] $CliVersion = '2.5.1-anvil.2',
+    [string] $CliVersion = '',
     [switch] $SkipInstall
 )
 $ErrorActionPreference = 'Stop'
 
 $desktopDir = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $repoDir = (Resolve-Path (Join-Path $desktopDir '../..')).Path
+if (-not $env:OPENCODE_RUNE_COMMIT) { $env:OPENCODE_RUNE_COMMIT = git -C $repoDir rev-parse HEAD }
+if ($env:OPENCODE_RUNE_COMMIT -notmatch '^[a-f0-9]{40}$') { throw 'Missing build commit' }
+if (-not $CliVersion) { $CliVersion = "$AppVersion-anvil.3.g$($env:OPENCODE_RUNE_COMMIT.Substring(0,12))" }
 if (-not $Out) {
     $Out = Join-Path (Split-Path -Parent $repoDir) 'dist-win'
 }

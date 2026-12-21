@@ -5,7 +5,7 @@ set -euo pipefail
 
 DESKTOP_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 REPO_DIR="$(cd "$DESKTOP_DIR/../.." && pwd)"
-CLI_VERSION="${ANVIL_CLI_VERSION:-2.5.1-anvil.2}"
+export OPENCODE_RUNE_VERSION="${OPENCODE_RUNE_VERSION:-2.5.1}"
 APP_DIR="${ANVIL_APP_DIR:-$(cd "$DESKTOP_DIR/../../.." && pwd)/Anvil Code.app}"
 PROFILE="${ANVIL_CARGO_PROFILE:-release-thin}"
 GHOSTTY_LIB="${GHOSTTY_VT_LIB:-$HOME/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"
@@ -21,6 +21,8 @@ if [[ -z "${OPENCODE_RUNE_COMMIT:-}" ]]; then
   OPENCODE_RUNE_COMMIT="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
 fi
 export OPENCODE_RUNE_COMMIT
+[[ "$OPENCODE_RUNE_COMMIT" =~ ^[a-fA-F0-9]{40}$ ]] || { echo "Missing build commit" >&2; exit 1; }
+CLI_VERSION="${ANVIL_CLI_VERSION:-$OPENCODE_RUNE_VERSION-anvil.3.g${OPENCODE_RUNE_COMMIT:0:12}}"
 if [[ -f "$GHOSTTY_LIB" ]]; then
   export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
 else
@@ -52,6 +54,7 @@ cp "$CLI_BIN" "$APP_DIR/Contents/Resources/opencode-cli"
 chmod 755 "$APP_DIR/Contents/Resources/opencode-cli"
 printf '%s\n' "$CLI_VERSION" > "$APP_DIR/Contents/Resources/opencode-cli.version"
 
+printf '%s\n' "$OPENCODE_RUNE_COMMIT" > "$APP_DIR/Contents/Resources/anvil-commit"
 cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -107,6 +110,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+plutil -replace CFBundleShortVersionString -string "$OPENCODE_RUNE_VERSION" "$APP_DIR/Contents/Info.plist"
+plutil -replace CFBundleVersion -string "${ANVIL_BUILD_NUMBER:-1}" "$APP_DIR/Contents/Info.plist"
 plutil -lint "$APP_DIR/Contents/Info.plist" >/dev/null
 codesign --force --deep --sign - "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"

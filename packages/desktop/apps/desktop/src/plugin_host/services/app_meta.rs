@@ -451,19 +451,23 @@ fn merge_into(out: &mut BTreeMap<String, Value>, id: &str, val: &Value) {
 #[cfg(not(target_arch = "wasm32"))]
 fn load_all_local_options() -> BTreeMap<String, Value> {
     let mut dirs = Vec::new();
-    if let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+    if !crate::dirs::is_anvil() && let Some(cfg_dir) = std::env::var_os("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
         dirs.push(PathBuf::from(cfg_dir));
     }
     let home = crate::dirs::home();
-    if !home.is_empty() {
-        dirs.push(PathBuf::from(&home).join(".config").join("opencode"));
+    if let Some(base) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        dirs.push(PathBuf::from(base).join(crate::dirs::service_dir()));
+    } else if !home.is_empty() {
+        dirs.push(PathBuf::from(&home).join(".config").join(crate::dirs::service_dir()));
     }
     if let Some(cfg) = crate::dirs::config() {
         dirs.push(cfg);
     }
     let mut merged: BTreeMap<String, Value> = BTreeMap::new();
     for dir in dirs {
-        for name in ["anvil.json", "anvil.jsonc", "opencode.json", "opencode.jsonc"] {
+        let names: &[&str] = if crate::dirs::is_anvil() { &["anvil.json", "anvil.jsonc"] }
+            else { &["opencode.json", "opencode.jsonc"] };
+        for name in names {
             let path = dir.join(name);
             let Ok(raw) = std::fs::read_to_string(&path) else { continue };
             let stripped = strip_jsonc(&raw);

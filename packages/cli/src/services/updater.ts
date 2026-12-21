@@ -605,6 +605,7 @@ const make = Effect.gen(function* () {
   })
 
   const inspect = Effect.fnUntraced(function* () {
+    if (OPENCODE_CHANNEL === "anvil") return undefined
     if (OPENCODE_LOCAL || ["1", "true"].includes(process.env.OPENCODE_DISABLE_AUTOUPDATE?.toLowerCase() ?? "")) {
       yield* Effect.logInfo("update check skipped", {
         reason: OPENCODE_LOCAL ? "local-install" : "disabled",
@@ -648,6 +649,7 @@ const make = Effect.gen(function* () {
   })
 
   const apply = Effect.fn("cli.updater.apply")(function* (version: string) {
+    if (OPENCODE_CHANNEL === "anvil") return yield* Effect.fail(new Error("Update the bundled CLI in Anvil Code."))
     if (yield* install(version)) return
     const error = yield* managed(version)
     return yield* Effect.fail(
@@ -660,6 +662,8 @@ const make = Effect.gen(function* () {
   })
 
   const check = Effect.fn("cli.updater.check")(function* () {
+    if (OPENCODE_CHANNEL === "anvil")
+      return { type: "unavailable" as const, message: "Update the bundled CLI in Anvil Code." }
     if (OPENCODE_LOCAL)
       return {
         type: "unavailable" as const,

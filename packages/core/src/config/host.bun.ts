@@ -1,5 +1,6 @@
 export * as ConfigHost from "./host.bun.js"
 
+import { appDirectory } from "@opencode/util/profile"
 import { CString, dlopen, read } from "bun:ffi"
 
 /**
@@ -30,7 +31,7 @@ function readWindowsDirectory() {
 let advapi32: ReturnType<typeof openAdvapi32> | undefined
 export async function registryConfig() {
   advapi32 ??= openAdvapi32()
-  const key = Buffer.from("SOFTWARE\\Policies\\opencode\0", "utf16le")
+  const key = Buffer.from("SOFTWARE\\Policies\\" + appDirectory + "\0", "utf16le")
   const value = Buffer.from("Config\0", "utf16le")
   const flags = RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY
   const size = new Uint32Array(1)

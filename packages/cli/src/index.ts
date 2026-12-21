@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { configDirectory } from "@opencode/util/profile"
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"
@@ -34,6 +35,23 @@ process.env.no_proxy = noProxy
 
 // The pane's OSC 7577 program resume token must not reach any child: the service, shells or session environments.
 delete process.env.OSC7577_TOKEN
+
+// Direct invocations (including SSH) can inherit the stock CLI's login environment.
+if (OPENCODE_CHANNEL === "anvil") {
+  for (const key of [
+    "OPENCODE_API_KEY",
+    "OPENCODE_PASSWORD",
+    "OPENCODE_SERVER_PASSWORD",
+    "OPENCODE_MODELS_PATH",
+    "OPENCODE_MODELS_URL",
+    "OPENCODE_CONFIG",
+    "OPENCODE_CONFIG_CONTENT",
+    "OPENCODE_CONFIG_DIR",
+    "OPENCODE_DB",
+  ]) {
+    delete process.env[key]
+  }
+}
 
 ensurePluginRuntime()
 
@@ -157,11 +175,7 @@ Effect.gen(function* () {
   Effect.provide(Updater.layer),
   Effect.provide(
     LayerNode.compile(LayerNode.group([Global.node, AppProcess.node, Npm.node, EffectFlock.node]), {
-      replacements: [
-        Global.node.replace(
-          Global.layerWith(process.env.OPENCODE_CONFIG_DIR ? { config: process.env.OPENCODE_CONFIG_DIR } : {}),
-        ),
-      ],
+      replacements: [Global.node.replace(Global.layerWith({ config: configDirectory() ?? Global.Path.config }))],
     }),
   ),
   Effect.provide(

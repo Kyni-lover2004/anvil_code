@@ -1,5 +1,6 @@
 export * as ShellCapture from "./capture.js"
 
+import { appDirectory } from "@opencode/util/profile"
 import path from "path"
 import { createWriteStream, type WriteStream } from "node:fs"
 import { Duration, Effect, Latch, Result } from "effect"
@@ -50,7 +51,7 @@ export const remoteStoragePath = Effect.fnUntraced(function* (
     return path.win32.join(root.length > 2 ? root : "C:\\", `opencode-shell-${projectID}`, `${id}.out`)
   }
   return home && home !== "/"
-    ? path.posix.join(home, ".cache", "opencode", "shell", `${id}.out`)
+    ? path.posix.join(home, ".cache", appDirectory, "shell", `${id}.out`)
     : `/tmp/opencode-shell-${projectID}/${id}.out`
 })
 

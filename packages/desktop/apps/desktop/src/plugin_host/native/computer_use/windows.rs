@@ -32,6 +32,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible, SM_CXSCREEN,
     SM_CYSCREEN, SW_SHOWNORMAL, SetCursorPos, WS_EX_TOOLWINDOW,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
 };
 
 use super::Policy;
@@ -81,44 +82,44 @@ fn screenshot(args: &Value, policy: &Policy) -> McpResult {
             return McpResult::error(format!("Invalid windowID {id}"));
         }
         (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+    } else if args.get("display").and_then(Value::as_u64).is_some_and(|n| n != 1) {
+        return McpResult::error("For another monitor, select its windowID from computer_windows.");
     } else {
         unsafe { (0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
     };
-    let (bgra, w, h) = match capture_bgra(cap_x, cap_y, width, height) {
+    let (rgb, w, h) = match capture_rgb(cap_x, cap_y, width, height) {
         Ok(v) => v,
         Err(e) => return McpResult::error(e),
     };
-    let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
-    for chunk in bgra.chunks_exact(4) {
-        rgb.extend_from_slice(&[chunk[2], chunk[1], chunk[0]]);
-    }
     let max_w = max_width(args);
     let (jpeg, img_w, img_h) = match encode_jpeg(rgb, w as u32, h as u32, max_w, 82) {
         Ok(v) => v,
         Err(e) => return McpResult::error(e),
     };
-    let (screen_w, screen_h, front) = unsafe {
+    let front = unsafe {
         let fg = GetForegroundWindow();
         let mut pid = 0u32;
         if !fg.is_null() {
             GetWindowThreadProcessId(fg, &mut pid);
         }
-        (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), process_name(pid))
+        process_name(pid)
     };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg);
     let front_allowed = !front.is_empty() && (!policy.is_active() || policy.allows(&front));
     let meta = json!({
-        "logicalWidth": screen_w,
-        "logicalHeight": screen_h,
+        "captureX": cap_x,
+        "captureY": cap_y,
+        "logicalWidth": w,
+        "logicalHeight": h,
         "imageWidth": img_w,
         "imageHeight": img_h,
         "frontmostApp": if front_allowed { Value::String(front) } else { Value::Null },
-        "coordinateNote": "Pass computer_click (x, y) in logical screen coordinates (0..logicalWidth, 0..logicalHeight)."
+        "coordinateNote": super::common::COORDINATES
     });
     McpResult::with_image(meta.to_string(), b64, "image/jpeg")
 }
 
-fn capture_bgra(x: i32, y: i32, width: i32, height: i32) -> Result<(Vec<u8>, i32, i32), String> {
+fn capture_rgb(x: i32, y: i32, width: i32, height: i32) -> Result<(Vec<u8>, i32, i32), String> {
     if width <= 0 || height <= 0 {
         return Err("Invalid capture dimensions".into());
     }
@@ -152,7 +153,14 @@ fn capture_bgra(x: i32, y: i32, width: i32, height: i32) -> Result<(Vec<u8>, i32
         let old = SelectObject(mem_dc, bmp);
         let copied = BitBlt(mem_dc, 0, 0, width, height, screen_dc, x, y, SRCCOPY | CAPTUREBLT);
         let data = if copied != 0 {
-            std::slice::from_raw_parts(bits as *const u8, width as usize * height as usize * 4).to_vec()
+            // Convert directly from the live DIB; avoid a second full BGRA allocation.
+            let pixels = width as usize * height as usize;
+            let bgra = std::slice::from_raw_parts(bits.cast::<u8>(), pixels * 4);
+            let mut rgb = Vec::with_capacity(pixels * 3);
+            for chunk in bgra.chunks_exact(4) {
+                rgb.extend_from_slice(&[chunk[2], chunk[1], chunk[0]]);
+            }
+            rgb
         } else {
             Vec::new()
         };
@@ -269,9 +277,14 @@ fn click(args: &Value) -> McpResult {
     let Some(y) = args.get("y").and_then(Value::as_f64) else {
         return McpResult::error("Missing 'y'");
     };
-    let (sw, sh) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-    let px = x.round().clamp(0.0, (sw - 1).max(0) as f64) as i32;
-    let py = y.round().clamp(0.0, (sh - 1).max(0) as f64) as i32;
+    let (left, top, width, height) = unsafe {
+        (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN),
+         GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    };
+    let (px, py) = (x.round() as i32, y.round() as i32);
+    if !(left..left + width).contains(&px) || !(top..top + height).contains(&py) {
+        return McpResult::error("Point is outside the virtual screen.");
+    }
     let right = args.get("button").and_then(Value::as_str) == Some("right");
     let action = args.get("action").and_then(Value::as_str).unwrap_or("click");
     let down = if right { MOUSEEVENTF_RIGHTDOWN } else { MOUSEEVENTF_LEFTDOWN };

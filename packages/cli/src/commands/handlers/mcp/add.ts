@@ -1,3 +1,4 @@
+import { configBase, projectDirectory } from "@opencode/util/profile"
 import { EOL } from "node:os"
 import path from "node:path"
 import { readFile, stat, writeFile } from "node:fs/promises"
@@ -39,10 +40,10 @@ export default Runtime.handler(
 
 export async function resolveConfigPath(directory: string) {
   const candidates = [
-    path.join(directory, "opencode.json"),
-    path.join(directory, "opencode.jsonc"),
-    path.join(directory, ".opencode", "opencode.json"),
-    path.join(directory, ".opencode", "opencode.jsonc"),
+    path.join(directory, configBase + ".json"),
+    path.join(directory, configBase + ".jsonc"),
+    path.join(directory, projectDirectory, configBase + ".json"),
+    path.join(directory, projectDirectory, configBase + ".jsonc"),
   ]
   for (const candidate of candidates) {
     if (

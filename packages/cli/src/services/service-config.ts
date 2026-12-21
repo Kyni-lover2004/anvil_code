@@ -79,6 +79,8 @@ export function defaultPort(channel = OPENCODE_CHANNEL, platform = process.platf
 function channelPort(channel: string) {
   if (channel === "latest" || channel === "dev" || channel === "beta" || channel === "next") return 0xc0de
   if (channel === "local") return 0xc0df
+  // The old service can outlive an upgrade and still occupy the original Anvil port.
+  if (channel === "anvil") return 0x71a1
   return 10_000 + (Number.parseInt(Hash.fast(channel).slice(0, 8), 16) % 50_000)
 }
 

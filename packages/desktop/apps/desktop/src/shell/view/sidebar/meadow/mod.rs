@@ -24,6 +24,7 @@ const IDLE_STEP: f64 = 0.090;
 
 pub(crate) struct Meadow {
     region: RetainedRegion,
+    update_revision: Cell<u64>,
     crab: Cell<CrabState>,
     started: Cell<Option<f64>>,
     now_seen: Cell<f64>,
@@ -38,6 +39,7 @@ impl Default for Meadow {
     fn default() -> Self {
         Self {
             region: RetainedRegion::new(),
+            update_revision: Cell::new(0),
             crab: Cell::new(CrabState::Hidden),
             started: Cell::new(None),
             now_seen: Cell::new(0.0),
@@ -76,8 +78,13 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     slot.now_seen.set(now);
     let base_t = (now - start).max(0.0) as f32;
 
-    crate::surfaces::anvil_updater::sync_waker((*s.waker).clone());
-    crate::surfaces::anvil_updater::poll_tick();
+    #[cfg(not(target_arch = "wasm32"))]
+    let update_changed = {
+        let rev = crate::anvil_updater::revision();
+        slot.update_revision.replace(rev) != rev
+    };
+    #[cfg(target_arch = "wasm32")]
+    let update_changed = false;
     let (activity, attention, errored) = detect_activity(s);
     if activity.is_work() {
         slot.had_work.set(true);
@@ -95,7 +102,7 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
 
     let act_changed = slot.last_activity.replace(activity) != activity || attention && prev == CrabState::Hidden;
-    let state_changed = state != prev;
+    let state_changed = update_changed || state != prev;
 
     if !s.shows_sidebar() || (!*Tracked::untracked(&s.sidebar_open) && !s.peek_state().shown()) {
         return false;
@@ -238,34 +245,16 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
         shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, cur_act, state, if reduced { 0.0 } else { t }, reduced, p.dark);
     }
 
-    let update_status = crate::surfaces::anvil_updater::current_status();
-    let is_downloading = matches!(update_status, crate::surfaces::anvil_updater::UpdateStatus::Downloading { .. });
-    let update_available = !matches!(update_status, crate::surfaces::anvil_updater::UpdateStatus::Idle | crate::surfaces::anvil_updater::UpdateStatus::Checking);
-
-    let mut update_btn: Option<El> = None;
-    if update_available {
-        let (btn_text, btn_sub) = match &update_status {
-            crate::surfaces::anvil_updater::UpdateStatus::Available { short_commit, message, .. } => {
-                ("Update Ready", format!("{short_commit} • {message}"))
-            }
-            crate::surfaces::anvil_updater::UpdateStatus::Downloading { progress, asset_name } => {
-                ("Downloading...", format!("{asset_name} ({:.0}%)", progress * 100.0))
-            }
-            crate::surfaces::anvil_updater::UpdateStatus::ReadyToRestart { .. } => {
-                ("Restart to Apply", "Update staged. Click to restart.".into())
-            }
-            crate::surfaces::anvil_updater::UpdateStatus::Error(e) => {
-                ("Retry Update", e.clone())
-            }
-            _ => ("Update", "New version available".into()),
-        };
-
+    #[cfg(target_arch = "wasm32")]
+    let update_btn: Option<El> = None;
+    #[cfg(not(target_arch = "wasm32"))]
+    let update_btn = crate::anvil_updater::button().map(|(btn_text, btn_sub, busy)| {
         // Stylized Anvil Code update button sitting directly above the character
-        let glow_anim = if is_downloading { 1.0 } else { ((t * 4.0).sin() * 0.5 + 0.5) };
+        let glow_anim = if busy || reduced { 1.0 } else { (t * 4.0).sin() * 0.5 + 0.5 };
         let accent = hex("#f5ba56");
         let border_col = if p.dark { accent.alpha(0.4 + glow_anim * 0.4) } else { accent };
 
-        let btn = row()
+        row()
             .key("sidebar-anvil-update-btn")
             .w(width - 16.0)
             .mx(8.0)
@@ -280,7 +269,8 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
             .hover(if p.dark { hex("#2a2720") } else { hex("#fdedd2") })
             .press(if p.dark { hex("#332f26") } else { hex("#fce2b8") })
             .on_press(|_app: &mut App, tx: &mut Tx| {
-                crate::surfaces::anvil_updater::trigger_update_and_restart(tx);
+                crate::anvil_updater::click();
+                tx.instant();
             })
             .child(
                 el()
@@ -306,9 +296,8 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
                             .color(p.faint)
                             .truncate()
                     )
-            );
-        update_btn = Some(btn);
-    }
+            )
+    });
 
     let meadow_canvas = canvas(shape).key("sidebar-meadow-canvas").w(width).h(MEADOW_H).clip_soft(0.0);
 

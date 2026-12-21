@@ -93,13 +93,16 @@ fn apply_unix_shell_env(env: &mut BTreeMap<String, String>, shell_env: &BTreeMap
 }
 
 fn apply_service_overrides(env: &mut BTreeMap<String, String>, isolated: bool) {
+    if crate::dirs::is_anvil() {
+        // A login shell or an OpenCode parent must not redirect Anvil into a different profile.
+        env.retain(|key, _| {
+            let key = key.to_ascii_uppercase();
+            !key.starts_with("OPENCODE_") || key.starts_with("OPENCODE_DISABLE_")
+        });
+    }
     env.insert("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY".into(), "true".into());
     env.insert("OPENCODE_EXPERIMENTAL_FILEWATCHER".into(), "true".into());
     env.insert("OPENCODE_CLIENT".into(), "desktop".into());
-    if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop") {
-        // Keep user's projects/sessions in opencode.db instead of an isolated channel DB.
-        env.insert("OPENCODE_DISABLE_CHANNEL_DB".into(), "1".into());
-    }
 
     if isolated && let Some(data) = crate::dirs::data() {
         env.insert("XDG_STATE_HOME".into(), data.to_string_lossy().into_owned());
@@ -155,14 +158,14 @@ fn apply_loopback_no_proxy(env: &mut BTreeMap<String, String>) {
 /// Resolves the CLI's config directory (`packages/desktop/src/main/service/service-options.ts:50-52`,
 /// `opencode#70010`): `OPENCODE_CONFIG_DIR`, else `<XDG_CONFIG_HOME || <home>/.config>/opencode`.
 fn config_dir_with(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if let Some(custom) = var("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+    if !crate::dirs::is_anvil() && let Some(custom) = var("OPENCODE_CONFIG_DIR").filter(|v| !v.is_empty()) {
         return Some(PathBuf::from(custom));
     }
     let base = var("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| rune::dirs::home_from(&var).map(|home| home.join(".config")))?;
-    Some(base.join("opencode"))
+    Some(base.join(crate::dirs::service_dir()))
 }
 
 #[derive(serde::Deserialize)]

@@ -1,5 +1,6 @@
 export * as ServerProcess from "./server-process"
 
+import { configDirectory } from "@opencode/util/profile"
 import { NodeServices } from "@effect/platform-node"
 import { Service } from "@opencode/client/effect/service"
 import { LayerNode } from "@opencode/util/effect/layer-node"
@@ -36,7 +37,7 @@ export const run = Effect.fnUntraced(function* (options: Options) {
       LayerNode.compile(LayerNode.group([Global.node, AppProcess.node]), {
         replacements: [
           Global.node.replace(
-            Global.layerWith(process.env.OPENCODE_CONFIG_DIR ? { config: process.env.OPENCODE_CONFIG_DIR } : {}),
+            Global.layerWith({ config: configDirectory() ?? Global.Path.config }),
           ),
         ],
       }),
@@ -85,6 +86,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
       const { start } = yield* Effect.promise(() => import("@opencode/server/process"))
       const environmentPassword = yield* Env.password
       // Keep the lease credential out of the environment inherited by tools.
+      if (OPENCODE_CHANNEL === "anvil") delete process.env.ANVIL_PASSWORD
       if (options.mode === "stdio") {
         delete process.env.OPENCODE_PASSWORD
         delete process.env.OPENCODE_SERVER_PASSWORD
@@ -121,7 +123,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
             fetch: !truthy(process.env.OPENCODE_DISABLE_MODELS_FETCH),
           },
           config: {
-            directory: process.env.OPENCODE_CONFIG_DIR,
+            directory: configDirectory(),
             project: !truthy(
               process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? process.env.OPENCODE_DISABLE_PROJECT_CONFIG,
             ),
@@ -130,8 +132,8 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
               truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE) ||
               truthy(process.env.OPENCODE_DISABLE_CLAUDE_CODE_SKILLS)
             ),
-            file: process.env.OPENCODE_CONFIG,
-            content: process.env.OPENCODE_CONFIG_CONTENT,
+            file: OPENCODE_CHANNEL === "anvil" ? undefined : process.env.OPENCODE_CONFIG,
+            content: OPENCODE_CHANNEL === "anvil" ? undefined : process.env.OPENCODE_CONFIG_CONTENT,
           },
           instructions: {
             claude: !(

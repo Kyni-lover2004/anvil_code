@@ -2,7 +2,7 @@
 
 Concise, high-signal guide for working in **Anvil Code** (`packages/desktop` native Rust/Rune client + OpenCode TS/Bun monorepo).
 
-- **Service & sidecar changes:** read [`SERVICE_GUIDE.md`](SERVICE_GUIDE.md) first (`OPENCODE_CHANNEL=anvil`, `service-anvil.json`, shared `opencode.db`, `ANVIL_DEFAULTS`, and deployment pitfalls).
+- **Service & sidecar changes:** read [`SERVICE_GUIDE.md`](SERVICE_GUIDE.md) first (`OPENCODE_CHANNEL=anvil`, `service-anvil.json`, isolated `anvil-code/opencode.db` with a one-time history import, `ANVIL_DEFAULTS`, and deployment pitfalls).
 
 ## 1. Desktop Workspace (`packages/desktop`)
 

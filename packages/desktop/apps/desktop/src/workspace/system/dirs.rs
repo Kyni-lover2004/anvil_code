@@ -35,8 +35,12 @@ const DEBUG_APP_ID: &str = "rune-opencode.debug";
 const ANVIL_APP_ID: &str = "anvil-code";
 const ANVIL_DEBUG_APP_ID: &str = "anvil-code.debug";
 
-fn is_anvil() -> bool {
+pub(crate) fn is_anvil() -> bool {
     option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop")
+}
+
+pub(crate) fn service_dir() -> &'static str {
+    if is_anvil() { ANVIL_APP_ID } else { "opencode" }
 }
 
 fn base_app_id() -> &'static str {
@@ -178,7 +182,7 @@ pub fn official() -> Vec<PathBuf> {
 /// with every Rune app: beside this app's, so `RUNE_DIRS_ROOT` moves them too.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn engine() -> Option<AppDirs> {
-    Some(app()?.sibling("co.anomaly.opencode"))
+    Some(app()?.sibling(if is_anvil() { "com.anvilcode.engines" } else { "co.anomaly.opencode" }))
 }
 
 /// The folder the Hex dictation app writes its endpoint file to.

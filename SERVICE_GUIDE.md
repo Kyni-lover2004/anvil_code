@@ -6,34 +6,25 @@
 
 ## 1. Изоляция сервиса и совместимость с установленным OpenCode
 
-Anvil Code и обычный OpenCode могут работать на одной машине одновременно. Их разделение строится на трёх связках:
+Собирайте встроенный CLI с `OPENCODE_CHANNEL=anvil`, а десктоп с `OPENCODE_RUNE_BUNDLE_ID=com.anvilcode.desktop`. Оба параметра задаются при сборке.
 
-1. **Канал сборки `OPENCODE_CHANNEL=anvil`**
-   - Скрипты упаковки ([`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh), [`package-anvil.ps1`](packages/desktop/apps/desktop/scripts/package-anvil.ps1)) собирают встроенный `opencode-cli` с `OPENCODE_CHANNEL=anvil`.
-   - В [`packages/cli/src/services/service-config.ts`](packages/cli/src/services/service-config.ts) это даёт отдельный файл регистрации **`service-anvil.json`** (вместо `service.json`) и отдельный порт по хешу канала (вместо `0xc0de` / `49374`; на Windows порты `>= 0x8000` дополнительно переносятся в диапазон `0x7000`).
-2. **Идентификатор бандла, профили десктопа и локальный поиск сервера**
-   - В [`packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs) выбор `service-anvil.json` завязан на `option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop")`.
-   - На старте [`apps/desktop/src/lib.rs`](packages/desktop/apps/desktop/src/lib.rs) дополнительно переводит [`opencode-kit/src/local_service.rs`](packages/desktop/crates/opencode-kit/src/local_service.rs) на `service-anvil.json` и отключает fallback на `:4096`, а [`dirs.rs`](packages/desktop/apps/desktop/src/workspace/system/dirs.rs) / [`install.rs`](packages/desktop/apps/desktop/src/workspace/system/install.rs) изолируют профиль десктопа в `anvil-code.stable` (чтобы Anvil Code и OpenCode работали одновременно без конфликта `opencode.sqlite`, staged `cli/` и версии сервера).
-   - **Не меняйте** `OPENCODE_RUNE_BUNDLE_ID=com.anvilcode.desktop` и `OPENCODE_CHANNEL=anvil` порознь — при рассинхронизации десктоп попытается подключиться к `service.json` чужого процесса и упадёт с конфликтом или предупреждением о перезапуске сервера.
-3. **Фоновый демон переживает закрытие окна**
-   - Процесс `opencode-cli serve --service` может оставаться в памяти после `Cmd + Q` / закрытия GUI.
-   - Если вы пересобрали сервер (`packages/core` / `packages/cli`), проверяйте, что запущенный сервис обновил версию (`Contents/Resources/opencode-cli --version`), иначе десктоп продолжит общаться со старым демоном.
-
----
+- Сервер хранит регистрацию в `<XDG_STATE_HOME>/anvil-code/service-anvil.json` и использует порт 29089 по умолчанию. Старый демон может продолжать работу после выхода из GUI. Не переключайте новый клиент на порт 4096 или системную команду `opencode`.
+- Десктоп хранит свои данные в `anvil-code.stable`, движки в `com.anvilcode.engines`. Системная команда для установленного через меню CLI на macOS называется `anvil`. Для подключения к указанному серверу используйте `ANVIL_PASSWORD`.
+- SSH и WSL ищут CLI Anvil в PATH или по пути `~/.anvil/bin/anvil`. Сборка для удалённой системы должна выдавать версию с `-anvil.`. Автоустановка чужого сервера выключена.
+- Проверяйте версию CLI после пересборки. В `opencode-cli.version` и в бинарнике должен быть один и тот же идентификатор с коротким SHA. Использование постоянной версии для разных коммитов оставляет старую копию в кеше десктопа.
 
 ## 2. База данных, папки и модели пользователей
 
-Чтобы обновления не «обнуляли» список проектов, сессий, провайдеров и моделей:
-
-1. **Общая база `opencode.db`**
-   - [`packages/cli/src/database-path.ts`](packages/cli/src/database-path.ts) включает канал `"anvil"` в список использующих `opencode.db`.
-   - [`packages/desktop/apps/desktop/src/workspace/servers/sidecar/shell_env.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/shell_env.rs) при `OPENCODE_RUNE_BUNDLE_ID == "com.anvilcode.desktop"` дополнительно задаёт `OPENCODE_DISABLE_CHANNEL_DB=1`.
-   - **Не переключайте** Anvil Code на отдельную канальную БД (`opencode-anvil.db`) и не меняйте имя `opencode.db` / каталог `~/.local/share/opencode` (иначе у пользователя пропадут все папки, история и модели).
+1. **Отдельный профиль и однократный импорт истории**
+   - [Профиль](packages/util/src/profile.ts) задаёт каталог `anvil-code` для данных, кеша, состояния и конфигурации. Читайте `anvil.json` и `anvil.jsonc`, в проектах используйте `.anvil/`. Общие файлы проекта вроде `AGENTS.md` остаются доступными.
+   - В новой БД `<XDG_DATA_HOME>/anvil-code/opencode.db` [миграция](packages/core/src/database/migration.ts) один раз импортирует проекты и историю V2 из `<XDG_DATA_HOME>/opencode/opencode.db`. Источник подключается для чтения. Без переопределений XDG корень данных равен `~/.local/share`. Это также относится к профилю пользователя Windows.
+   - При сбое импорта транзакция откатывается. Повторный запуск повторяет попытку. Если старой базы нет или есть только V1, создаётся пустой профиль. Удалять новую базу для повторного импорта нельзя — в ней уже могут быть новые чаты.
+   - Настройки, авторизация, выданные права, команды запуска и задания не переносятся. Настройте провайдеров заново. Текст переписки и вложения сохраняются в исходном виде.
 2. **Ограничения SQLite для macOS**
    - На macOS `bun:sqlite` использует системную `libsqlite3.dylib`, а не встроенную в Bun ([`packages/core/AGENTS.md`](packages/core/AGENTS.md)).
    - Запрещены конструкции новее SQLite 3.39.4 (без `->`, `->>`, `unixepoch()`, `concat()`, `string_agg()`, `jsonb_*`). Локальные тесты на свежих ОС этого не поймают, но старые macOS упадут.
 3. **Изоляция тестов и ручных прогонов**
-   - Никогда не гоняйте экспериментальный сервер поверх реальных `~/.local/share/opencode` или `service-anvil.json`.
+   - Никогда не гоняйте экспериментальный сервер поверх реальных профилей `anvil-code` и `opencode`.
    - Передавайте изолированные `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` (и `RUNE_DIRS_ROOT` для десктопа), а после проверки удаляйте временные каталоги.
 
 ---
@@ -71,22 +62,19 @@ Anvil Code и обычный OpenCode могут работать на одно�
 
 ---
 
-## 6. Чеклист перед коммитом и пересборкой
+## 6. Обновления и проверка перед выпуском
+
+Панель, меню и настройки используют [один механизм обновления](packages/desktop/apps/desktop/src/surfaces/anvil_updater.rs). При включённой автопроверке он проверяет релиз при запуске и затем через десять минут после ответа об отсутствии обновления или ошибки. Нажатие загружает пакет, проверяет размер и SHA-256, запрашивает штатное согласие окон на выход и запускает установку. Отмену выхода можно снять повторным нажатием без новой загрузки.
+
+Сборки из `main` публикуют два тега, `windows-latest` для Windows x64 и `macos-latest` для Apple Silicon. Метки `anvil-commit`, `anvil-build`, `anvil-asset` и `anvil-sha256` в теле релиза должны соответствовать загруженному файлу. Номер запуска сравнивается только внутри одной платформы. Клиенту нужен доступ к GitHub Releases без авторизации.
+
+Команды из корня репозитория выполняются в отдельных подоболочках.
 
 ```bash
-# 1. Тесты изменённых модулей Core / CLI
-cd packages/core && bun test test/session-runner-recorded.test.ts test/session-runner.test.ts test/plugin/skill.test.ts
-
-# 2. Общая проверка TS/lint (то же самое гоняет .husky/pre-push)
+(cd packages/core && bun test test/anvil-history.test.ts test/database-migration.test.ts test/session-runner.test.ts test/plugin/skill.test.ts)
+(cd packages/cli && bun test test/anvil-profile.test.ts test/env.test.ts test/service-config.test.ts)
 bun run check
-
-# 3. Guardrails и проверка сборки Rust-десктопа (строго из packages/desktop!)
-cd packages/desktop && bash scripts/guardrails.sh
-cargo check --offline -p opencode-desktop --no-default-features --features "knobs,office"
-
-# 4. Пересборка подписанного macOS-бандла и проверка встроенного CLI
-bash packages/desktop/apps/desktop/scripts/package-anvil.sh
-codesign --verify --deep --strict "../Anvil Code.app"
-XDG_CONFIG_HOME=/tmp/ac-cfg XDG_DATA_HOME=/tmp/ac-data XDG_STATE_HOME=/tmp/ac-state \
-  "../Anvil Code.app/Contents/Resources/opencode-cli" --version
+(cd packages/desktop && bash scripts/guardrails.sh && cargo check --offline -p opencode-desktop --no-default-features --features "knobs,office")
 ```
+
+Для проверки перехода установите сборку A, опубликуйте сборку B с другим коммитом и большим номером запуска. На каждой ОС проверьте один клик, отмену при активной работе, перезапуск, версию сервера и отсутствие повторного предложения B. Проверьте этот же сценарий при запущенном OpenCode. На Windows отдельно проверьте установленный и portable-варианты.

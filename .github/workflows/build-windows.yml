@@ -19,10 +19,10 @@ on:
     branches:
       - main
     paths:
-      - "packages/cli/**"
-      - "packages/core/**"
-      - "packages/schema/**"
-      - "packages/desktop/**"
+      - "packages/**"
+      - "patches/**"
+      - "bun.lock"
+      - "package.json"
       - ".github/workflows/build-windows.yml"
 
 permissions:
@@ -35,6 +35,10 @@ concurrency:
 jobs:
   windows-x64:
     runs-on: windows-latest
+    env:
+      ANVIL_BUILD_NUMBER: ${{ github.run_number }}
+      OPENCODE_RUNE_COMMIT: ${{ github.sha }}
+      ANVIL_INPUT_VERSION: ${{ inputs.version }}
     timeout-minutes: 90
     steps:
       - name: Checkout repository
@@ -50,7 +54,7 @@ jobs:
             $pre = 'false'
             $publish = 'true'
           } elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
-            $ver = '${{ inputs.version }}'
+            $ver = $env:ANVIL_INPUT_VERSION
             $tag = 'windows-latest'
             $pre = 'true'
             $publish = '${{ inputs.publish_release }}'
@@ -60,8 +64,9 @@ jobs:
             $pre = 'true'
             $publish = 'true'
           }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a semantic version' }
           "app_version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "cli_version=$ver-anvil.2" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "cli_version=$ver-anvil.3.g$($env:GITHUB_SHA.Substring(0,12))" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "release_tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "publish=$publish" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
@@ -98,6 +103,31 @@ jobs:
             -CliVersion "${{ steps.meta.outputs.cli_version }}" `
             -SkipInstall
 
+      - name: Verify the portable update before publication
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ver = '${{ steps.meta.outputs.app_version }}'
+          $stem = "dist-win/Anvil-Code-$ver-windows-x64"
+          $setup = (Resolve-Path "$stem-setup.exe").Path
+          $dest = Join-Path $env:RUNNER_TEMP "Anvil Code portable"
+          Expand-Archive -LiteralPath "$stem.zip" -DestinationPath $dest
+          $argsList = @('--updated', '--silent', '--dir', ('"' + $dest + '"'))
+          $sentinel = Join-Path $dest 'unrelated.txt'
+          Set-Content -LiteralPath $sentinel -Value 'preserve'
+          $blocked = Start-Process -FilePath $setup -ArgumentList $argsList -Wait -PassThru
+          if ($blocked.ExitCode -eq 0 -or !(Test-Path $sentinel)) { throw 'Mixed directory was replaced' }
+          Remove-Item -LiteralPath $sentinel
+          $stamp = Join-Path $dest 'opencode-cli.version'
+          Set-Content -LiteralPath $stamp -Value '2.5.1-anvil.2' -NoNewline
+          $process = Start-Process -FilePath $setup -ArgumentList $argsList -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)" }
+          if (Test-Path (Join-Path $dest 'install.json')) { throw 'Portable update registered an installation' }
+          $expected = '${{ steps.meta.outputs.cli_version }}'
+          if ((Get-Content $stamp -Raw).Trim() -ne $expected) { throw 'Stale CLI stamp' }
+          $actual = (& (Join-Path $dest 'opencode-cli.exe') --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actual -ne "opencode v$expected") { throw "Unexpected CLI $actual" }
+
       - name: Upload Windows installer artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -108,22 +138,29 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: steps.meta.outputs.publish == 'true'
+        if: steps.meta.outputs.publish == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = '${{ steps.meta.outputs.release_tag }}'
           $ver = '${{ steps.meta.outputs.app_version }}'
-          $files = @(Get-ChildItem -LiteralPath dist-win -File | Where-Object { $_.Extension -in @('.exe', '.zip') } | ForEach-Object FullName)
-          if ($files.Count -eq 0) { throw 'No .exe or .zip release assets found in dist-win' }
-          $sha = $env:GITHUB_SHA
-          $notes = "Windows x64 one-click installer (`Anvil-Code-$ver-windows-x64-setup.exe`, no admin required) and portable `.zip` with bundled Anvil Code server.`n`n<!-- anvil-commit:$sha -->"
+          $asset = "Anvil-Code-$ver-windows-x64-setup.exe"
+          $files = @("dist-win/$asset", "dist-win/Anvil-Code-$ver-windows-x64.zip")
+          $digest = (Get-FileHash -LiteralPath $files[0] -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = @(
+            "Windows x64 installer and portable ZIP with bundled Anvil Code server."
+            "<!-- anvil-commit:$env:GITHUB_SHA -->"
+            "<!-- anvil-build:$env:GITHUB_RUN_NUMBER -->"
+            "<!-- anvil-asset:$asset -->"
+            "<!-- anvil-sha256:$digest -->"
+          ) -join "`n"
           $exists = $false
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) { $exists = $true }
           if ($exists) {
             gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Release upload failed" }
             gh release edit $tag --title "Anvil Code v$ver (Windows)" --notes $notes
           } else {
             $args = @('release', 'create', $tag) + $files + @(
