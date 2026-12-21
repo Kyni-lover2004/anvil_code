@@ -278,7 +278,6 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
             .border(1.0, border_col)
             .hover(if p.dark { hex("#2a2720") } else { hex("#fdedd2") })
             .press(if p.dark { hex("#332f26") } else { hex("#fce2b8") })
-            .cursor(rune::Cursor::Pointer)
             .on_press(|_app: &mut App, tx: &mut Tx| {
                 crate::surfaces::anvil_updater::trigger_update_and_restart(tx);
             })
