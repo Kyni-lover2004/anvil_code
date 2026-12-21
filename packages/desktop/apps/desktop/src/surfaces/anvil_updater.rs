@@ -50,6 +50,7 @@ pub struct AnvilUpdaterState {
     pub status: UpdateStatus,
     pub last_checked: Option<Instant>,
     pub dismissed: bool,
+    pending_asset_key: Option<String>,
 }
 
 static STATE: OnceLock<Arc<Mutex<AnvilUpdaterState>>> = OnceLock::new();
@@ -63,6 +64,7 @@ pub fn state() -> Arc<Mutex<AnvilUpdaterState>> {
                 status: UpdateStatus::Idle,
                 last_checked: None,
                 dismissed: false,
+                pending_asset_key: None,
             }))
         })
         .clone()
@@ -120,7 +122,7 @@ pub fn check_now() {
                 );
                 if !busy {
                     match res {
-                        Ok(Some(status)) => {
+                        Ok(Some((status, asset_key))) => {
                             let same_commit = matches!(
                                 (&guard.status, &status),
                                 (
@@ -128,6 +130,7 @@ pub fn check_now() {
                                     UpdateStatus::Available { commit: new_c, .. }
                                 ) if old_c == new_c
                             );
+                            guard.pending_asset_key = Some(asset_key);
                             if !same_commit {
                                 guard.status = status;
                                 guard.dismissed = false;
@@ -135,6 +138,7 @@ pub fn check_now() {
                         }
                         Ok(None) => {
                             guard.status = UpdateStatus::Idle;
+                            guard.pending_asset_key = None;
                         }
                         Err(e) => {
                             eprintln!("anvil updater check error: {e}");
@@ -232,23 +236,79 @@ fn asset_platform_rank(name: &str) -> Option<u8> {
     }
 }
 
-fn pick_platform_asset(releases: &[Value]) -> Option<(String, String)> {
-    let mut best: Option<(u8, String, String)> = None;
+struct PickedAsset {
+    url: String,
+    name: String,
+    asset_key: String,
+    release_commit: Option<String>,
+}
+
+fn parse_release_commit(body: &str) -> Option<String> {
+    let (_, after) = body.split_once("anvil-commit:")?;
+    let sha: String = after
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit())
+        .collect();
+    (sha.len() >= 7).then_some(sha)
+}
+
+fn applied_marker_path() -> Option<PathBuf> {
+    Some(crate::dirs::updates()?.join("applied-asset.txt"))
+}
+
+fn is_applied_asset(asset_key: &str) -> bool {
+    let Some(path) = applied_marker_path() else { return false };
+    let Ok(text) = std::fs::read_to_string(path) else { return false };
+    text.lines().next().is_some_and(|line| line.trim() == asset_key)
+}
+
+fn record_applied_asset(asset_key: &str, commit: &str) {
+    let Some(path) = applied_marker_path() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, format!("{asset_key}\n{commit}\n"));
+}
+
+fn pick_platform_asset(releases: &[Value]) -> Option<PickedAsset> {
+    let mut best: Option<(u8, PickedAsset)> = None;
     for rel in releases {
+        if rel["draft"].as_bool() == Some(true) {
+            continue;
+        }
+        let release_commit = rel["body"].as_str().and_then(parse_release_commit);
         let Some(assets) = rel["assets"].as_array() else { continue };
         for asset in assets {
             let Some(name) = asset["name"].as_str() else { continue };
             let Some(rank) = asset_platform_rank(name) else { continue };
             let Some(url) = asset["browser_download_url"].as_str() else { continue };
-            if best.as_ref().is_none_or(|(best_rank, _, _)| rank < *best_rank) {
-                best = Some((rank, url.to_owned(), name.to_owned()));
+            let asset_key = asset["digest"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    let id = asset["id"].as_u64().unwrap_or(0);
+                    let upd = asset["updated_at"].as_str().unwrap_or("");
+                    format!("id:{id}:{upd}")
+                });
+            if best.as_ref().is_none_or(|(best_rank, _)| rank < *best_rank) {
+                best = Some((
+                    rank,
+                    PickedAsset {
+                        url: url.to_owned(),
+                        name: name.to_owned(),
+                        asset_key,
+                        release_commit: release_commit.clone(),
+                    },
+                ));
             }
         }
         if best.is_some() {
             break;
         }
     }
-    best.map(|(_, url, name)| (url, name))
+    best.map(|(_, picked)| picked)
 }
 
 fn commits_match(a: &str, b: &str) -> bool {
@@ -259,77 +319,96 @@ fn commits_match(a: &str, b: &str) -> bool {
             || b.to_ascii_lowercase().starts_with(&a.to_ascii_lowercase()))
 }
 
-fn perform_check() -> Result<Option<UpdateStatus>, String> {
-    let local_sha = crate::surfaces::updater::build_commit().unwrap_or("");
-    if local_sha.is_empty() {
-        return Ok(None);
-    }
-
-    let agent = build_api_agent();
-
-    let commit_url = format!("https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/commits/main");
+fn fetch_commit_info(agent: &ureq::Agent, ref_name: &str) -> Result<(String, String), String> {
+    let commit_url = format!("https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/commits/{ref_name}");
     let resp = agent
         .get(&commit_url)
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "Anvil-Code-Desktop")
         .call()
         .map_err(|e| format!("commit fetch error: {e}"))?;
-
     let body = resp
         .into_body()
         .read_to_string()
         .map_err(|e| format!("body read error: {e}"))?;
-
     let commit_json: Value = serde_json::from_str(&body).map_err(|e| format!("json parse error: {e}"))?;
-    let latest_sha = commit_json["sha"].as_str().ok_or("no sha")?;
-    if commits_match(latest_sha, local_sha) {
+    let sha = commit_json["sha"].as_str().ok_or("no sha")?.to_owned();
+    let msg = commit_json["commit"]["message"]
+        .as_str()
+        .unwrap_or("New update available")
+        .lines()
+        .next()
+        .unwrap_or("Update")
+        .trim()
+        .to_owned();
+    Ok((sha, msg))
+}
+
+fn perform_check() -> Result<Option<(UpdateStatus, String)>, String> {
+    let local_sha = crate::surfaces::updater::build_commit().unwrap_or("");
+    if local_sha.is_empty() {
         return Ok(None);
     }
 
-    let commit_msg = commit_json["commit"]["message"]
-        .as_str()
-        .unwrap_or("New update available");
-    let first_line = commit_msg.lines().next().unwrap_or("Update").trim().to_string();
-
+    let agent = build_api_agent();
     let rel_url = format!("https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases");
     let rel_resp = agent
         .get(&rel_url)
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "Anvil-Code-Desktop")
-        .call();
-
-    let mut picked: Option<(String, String)> = None;
-    if let Ok(resp) = rel_resp
-        && let Ok(rel_body) = resp.into_body().read_to_string()
-        && let Ok(releases) = serde_json::from_str::<Value>(&rel_body)
-        && let Some(arr) = releases.as_array()
-    {
-        picked = pick_platform_asset(arr);
-    }
-
-    let Some((download_url, asset_name)) = picked else {
+        .call()
+        .map_err(|e| format!("release fetch error: {e}"))?;
+    let rel_body = rel_resp
+        .into_body()
+        .read_to_string()
+        .map_err(|e| format!("release read error: {e}"))?;
+    let releases: Value =
+        serde_json::from_str(&rel_body).map_err(|e| format!("release json error: {e}"))?;
+    let Some(arr) = releases.as_array() else {
+        return Ok(None);
+    };
+    let Some(picked) = pick_platform_asset(arr) else {
         return Ok(None);
     };
 
-    let short = if latest_sha.len() >= 7 {
-        &latest_sha[..7]
+    let (target_sha, message) = if let Some(rc) = &picked.release_commit {
+        if commits_match(rc, local_sha) {
+            return Ok(None);
+        }
+        fetch_commit_info(&agent, rc).unwrap_or_else(|_| (rc.clone(), "New update available".to_owned()))
     } else {
-        latest_sha
+        if is_applied_asset(&picked.asset_key) {
+            return Ok(None);
+        }
+        let (main_sha, main_msg) = fetch_commit_info(&agent, "main")?;
+        if commits_match(&main_sha, local_sha) {
+            return Ok(None);
+        }
+        (main_sha, main_msg)
     };
-    Ok(Some(UpdateStatus::Available {
-        commit: latest_sha.to_string(),
-        short_commit: short.to_string(),
-        message: first_line,
-        download_url: Some(download_url),
-        asset_name: Some(asset_name),
-    }))
+
+    let short = if target_sha.len() >= 7 {
+        &target_sha[..7]
+    } else {
+        &target_sha
+    };
+    Ok(Some((
+        UpdateStatus::Available {
+            commit: target_sha.clone(),
+            short_commit: short.to_owned(),
+            message,
+            download_url: Some(picked.url),
+            asset_name: Some(picked.name),
+        },
+        picked.asset_key,
+    )))
 }
 
 pub fn trigger_update_and_restart(tx: &mut rune::Tx) {
     let s = state();
-    let current = {
+    let (current, asset_key) = {
         let guard = s.lock().unwrap_or_else(|e| e.into_inner());
-        guard.status.clone()
+        (guard.status.clone(), guard.pending_asset_key.clone())
     };
 
     match current {
@@ -357,8 +436,8 @@ pub fn trigger_update_and_restart(tx: &mut rune::Tx) {
                 })
                 .ok();
         }
-        UpdateStatus::ReadyToRestart { path: Some(staged), .. } => {
-            if let Err(err) = apply_staged_and_restart(&staged, tx) {
+        UpdateStatus::ReadyToRestart { commit, path: Some(staged) } => {
+            if let Err(err) = apply_staged_and_restart(&staged, &commit, asset_key.as_deref(), tx) {
                 let mut guard = s.lock().unwrap_or_else(|e| e.into_inner());
                 guard.status = UpdateStatus::Error(err);
                 wake_ui();
@@ -571,19 +650,56 @@ fn current_app_bundle() -> Option<PathBuf> {
     None
 }
 
-fn apply_staged_and_restart(staged: &str, tx: &mut rune::Tx) -> Result<(), String> {
+#[cfg(target_os = "windows")]
+fn windows_in_place_install_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let name = dir.file_name()?.to_str()?.to_ascii_lowercase();
+    if !name.contains("anvil")
+        || matches!(
+            name.as_str(),
+            "desktop" | "downloads" | "documents" | "temp" | "tmp" | "users"
+        )
+    {
+        return None;
+    }
+    Some(dir.to_path_buf())
+}
+
+fn apply_staged_and_restart(
+    staged: &str,
+    commit: &str,
+    asset_key: Option<&str>,
+    tx: &mut rune::Tx,
+) -> Result<(), String> {
     let staged_path = Path::new(staged);
     if !staged_path.exists() {
         return Err("Staged update file no longer exists".into());
+    }
+    if let Some(key) = asset_key {
+        record_applied_asset(key, commit);
     }
 
     #[cfg(target_os = "windows")]
     {
         let lower = staged.to_ascii_lowercase();
         if lower.ends_with(".exe") {
-            std::process::Command::new(staged_path)
+            use std::os::windows::process::CommandExt;
+            const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+            const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+            let log_path = std::env::temp_dir().join("anvil-update-install.log");
+            let mut cmd = std::process::Command::new(staged_path);
+            cmd.current_dir(std::env::temp_dir())
+                .env_remove("__COMPAT_LAYER")
+                .creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS)
                 .args(["--silent", "--launch"])
-                .spawn()
+                .arg("--log")
+                .arg(&log_path);
+            if let Some(dir) = windows_in_place_install_dir() {
+                cmd.arg("--dir").arg(dir);
+            }
+            cmd.spawn()
                 .map_err(|e| format!("Failed to start installer: {e}"))?;
             crate::workspace::lifecycle::background_notice::mark_relaunch();
             tx.quit();

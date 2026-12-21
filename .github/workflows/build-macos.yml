@@ -123,12 +123,14 @@ jobs:
           ver="${{ steps.meta.outputs.app_version }}"
           zip_file="dist-mac/Anvil-Code-$ver-macos-arm64.zip"
           dmg_file="dist-mac/Anvil-Code-$ver-macos-arm64.dmg"
+          notes=$(printf 'macOS Apple Silicon app bundle (`Anvil-Code-%s-macos-arm64.dmg` and auto-updater `.zip`) with bundled Anvil Code server.\n\n<!-- anvil-commit:%s -->' "$ver" "$GITHUB_SHA")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "$zip_file" "$dmg_file" --clobber
+            gh release edit "$tag" --title "Anvil Code v$ver (macOS)" --notes "$notes"
           else
             args=(release create "$tag" "$zip_file" "$dmg_file"
               --title "Anvil Code v$ver (macOS)"
-              --notes "macOS Apple Silicon app bundle (\`Anvil-Code-$ver-macos-arm64.dmg\` and auto-updater \`.zip\`) with bundled Anvil Code server.")
+              --notes "$notes")
             if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
               args+=(--prerelease)
             fi
