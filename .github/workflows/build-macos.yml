@@ -1,0 +1,136 @@
+name: build-macos
+
+# Builds Anvil Code.app (Apple Silicon arm64) with the bundled Anvil Code server,
+# packages both a .zip (for in-app updates) and a .dmg image, and publishes them
+# to GitHub Releases.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Desktop version (semver, e.g. 2.5.1)"
+        required: false
+        default: "2.5.1"
+      publish_release:
+        description: "Publish artifacts to GitHub Releases"
+        type: boolean
+        required: false
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/cli/**"
+      - "packages/core/**"
+      - "packages/schema/**"
+      - "packages/desktop/**"
+      - ".github/workflows/build-macos.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set release metadata
+        id: meta
+        run: |
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            ver="${GITHUB_REF_NAME#v}"
+            tag="$GITHUB_REF_NAME"
+            pre="false"
+            publish="true"
+          elif [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
+            ver="${{ inputs.version }}"
+            tag="macos-latest"
+            pre="true"
+            publish="${{ inputs.publish_release }}"
+          else
+            ver="2.5.1"
+            tag="macos-latest"
+            pre="true"
+            publish="true"
+          fi
+          {
+            echo "app_version=$ver"
+            echo "cli_version=$ver-anvil.2"
+            echo "release_tag=$tag"
+            echo "prerelease=$pre"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          components: clippy, rustfmt
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/desktop
+
+      - name: Cache Ghostty VT library
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/seer/ghostty-vt
+          key: ${{ runner.os }}-ghostty-vt-83fb95624b04
+
+      - name: Install workspace JS dependencies
+        run: bun install
+
+      - name: Build Anvil Code.app and macOS archives
+        env:
+          ANVIL_APP_DIR: ${{ github.workspace }}/dist-mac/Anvil Code.app
+          ANVIL_CLI_VERSION: ${{ steps.meta.outputs.cli_version }}
+          OPENCODE_RUNE_VERSION: ${{ steps.meta.outputs.app_version }}
+        run: |
+          mkdir -p dist-mac
+          bash packages/desktop/apps/desktop/scripts/package-anvil.sh
+          ver="${{ steps.meta.outputs.app_version }}"
+          ditto -c -k --sequesterRsrc --keepParent "dist-mac/Anvil Code.app" "dist-mac/Anvil-Code-$ver-macos-arm64.zip"
+          hdiutil create -volname "Anvil Code" -srcfolder "dist-mac/Anvil Code.app" -ov -format UDZO "dist-mac/Anvil-Code-$ver-macos-arm64.dmg"
+          ls -lh dist-mac
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: anvil-code-macos-arm64
+          path: |
+            dist-mac/Anvil-Code-*-macos-arm64.zip
+            dist-mac/Anvil-Code-*-macos-arm64.dmg
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ steps.meta.outputs.release_tag }}"
+          ver="${{ steps.meta.outputs.app_version }}"
+          zip_file="dist-mac/Anvil-Code-$ver-macos-arm64.zip"
+          dmg_file="dist-mac/Anvil-Code-$ver-macos-arm64.dmg"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$zip_file" "$dmg_file" --clobber
+          else
+            args=(release create "$tag" "$zip_file" "$dmg_file"
+              --title "Anvil Code v$ver (macOS)"
+              --notes "macOS Apple Silicon app bundle (\`Anvil-Code-$ver-macos-arm64.dmg\` and auto-updater \`.zip\`) with bundled Anvil Code server.")
+            if [ "${{ steps.meta.outputs.prerelease }}" = "true" ]; then
+              args+=(--prerelease)
+            fi
+            gh "${args[@]}"
+          fi

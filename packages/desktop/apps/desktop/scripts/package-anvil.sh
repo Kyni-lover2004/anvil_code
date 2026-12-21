@@ -8,7 +8,7 @@ REPO_DIR="$(cd "$DESKTOP_DIR/../.." && pwd)"
 CLI_VERSION="${ANVIL_CLI_VERSION:-2.5.1-anvil.2}"
 APP_DIR="${ANVIL_APP_DIR:-$(cd "$DESKTOP_DIR/../../.." && pwd)/Anvil Code.app}"
 PROFILE="${ANVIL_CARGO_PROFILE:-release-thin}"
-GHOSTTY_LIB="${GHOSTTY_VT_LIB:-/Users/egor/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"
+GHOSTTY_LIB="${GHOSTTY_VT_LIB:-$HOME/.cache/seer/ghostty-vt/ghostty-83fb95624b04-aarch64-apple-darwin-releasefast/libghostty-vt.a}"
 ICON_SRC="$DESKTOP_DIR/apps/desktop/assets/icon-prod/icon.icns"
 
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -16,14 +16,32 @@ export OPENCODE_RUNE_BUNDLE_I18N=1
 export OPENCODE_RUNE_BUILD_CHANNEL="${OPENCODE_RUNE_BUILD_CHANNEL:-stable}"
 export OPENCODE_RUNE_BUNDLE_ID="${OPENCODE_RUNE_BUNDLE_ID:-com.anvilcode.desktop}"
 export OPENCODE_RUNE_WINDOW_TITLE="${OPENCODE_RUNE_WINDOW_TITLE:-Anvil Code}"
-export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
+if [[ -z "${OPENCODE_RUNE_COMMIT:-}" ]]; then
+  OPENCODE_RUNE_COMMIT="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)"
+fi
+export OPENCODE_RUNE_COMMIT
+if [[ -f "$GHOSTTY_LIB" ]]; then
+  export GHOSTTY_VT_LIB="$GHOSTTY_LIB"
+else
+  unset GHOSTTY_VT_LIB || true
+fi
+
+CLI_BUILD_ARGS=(--single --skip-install --skip-web-ui)
+if [[ "${CI:-}" != "true" && "${ANVIL_SKIP_RIPGREP:-1}" == "1" ]]; then
+  CLI_BUILD_ARGS+=(--skip-ripgrep)
+fi
 
 cd "$REPO_DIR/packages/cli"
-OPENCODE_CHANNEL="anvil" OPENCODE_VERSION="$CLI_VERSION" bun run script/build.ts --single --skip-install --skip-web-ui --skip-ripgrep
+OPENCODE_CHANNEL="anvil" OPENCODE_VERSION="$CLI_VERSION" bun run script/build.ts "${CLI_BUILD_ARGS[@]}"
 CLI_BIN="$REPO_DIR/packages/cli/dist/cli-darwin-$(uname -m | sed 's/aarch64/arm64/;s/x86_64/x64/')/bin/opencode"
 
+CARGO_BUILD_ARGS=(build --profile "$PROFILE" -p opencode-desktop --no-default-features --features "knobs,office")
+if [[ "${CI:-}" != "true" && "${ANVIL_CARGO_OFFLINE:-1}" != "0" ]]; then
+  CARGO_BUILD_ARGS+=(--offline)
+fi
+
 cd "$DESKTOP_DIR"
-cargo build --offline --profile "$PROFILE" -p opencode-desktop --no-default-features --features "knobs,office"
+cargo "${CARGO_BUILD_ARGS[@]}"
 
 BIN_DIR="$DESKTOP_DIR/target/$PROFILE"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
