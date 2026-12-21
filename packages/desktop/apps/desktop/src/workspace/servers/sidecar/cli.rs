@@ -433,14 +433,17 @@ fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
 /// Looks up the user's installed opencode CLI (official OpenCode Desktop's staged/bundled
 /// v2 CLI first, then resolved PATH and standard install dirs).
 fn find_system_or_official_cli(env: &BTreeMap<String, String>) -> Option<Vec<String>> {
-    // 1. Official OpenCode Desktop's staged CLI (<official_userData>/cli/<newest>/opencode-cli).
-    if let Some(staged) = find_official_staged_cli() {
-        return Some(command_for_path(&staged));
-    }
+    let is_anvil = option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop");
+    if !is_anvil {
+        // 1. Official OpenCode Desktop's staged CLI (<official_userData>/cli/<newest>/opencode-cli).
+        if let Some(staged) = find_official_staged_cli() {
+            return Some(command_for_path(&staged));
+        }
 
-    // 2. Official OpenCode Desktop's bundled app resources (guaranteed v2 `serve --service`).
-    if let Some(app_cli) = find_official_app_cli() {
-        return Some(command_for_path(&app_cli));
+        // 2. Official OpenCode Desktop's bundled app resources (guaranteed v2 `serve --service`).
+        if let Some(app_cli) = find_official_app_cli() {
+            return Some(command_for_path(&app_cli));
+        }
     }
 
     let current_exe = std::env::current_exe().ok().and_then(|p| std::fs::canonicalize(p).ok());

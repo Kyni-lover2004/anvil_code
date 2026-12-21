@@ -32,17 +32,32 @@ use crate::App;
 
 const APP_ID: &str = "rune-opencode";
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
+const ANVIL_APP_ID: &str = "anvil-code";
+const ANVIL_DEBUG_APP_ID: &str = "anvil-code.debug";
+
+fn is_anvil() -> bool {
+    option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop")
+}
+
+fn base_app_id() -> &'static str {
+    if is_anvil() { ANVIL_APP_ID } else { APP_ID }
+}
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
     static DIRS: OnceLock<Option<AppDirs>> = OnceLock::new();
     DIRS.get_or_init(|| {
-        let dirs = AppDirs::new(APP_ID)?;
+        let base = base_app_id();
+        let dirs = AppDirs::new(base)?;
         // A `RUNE_DIRS_ROOT` run is apart already, and the harness seeds `rune-opencode` there.
         if dirs.is_rooted() {
             return Some(dirs);
         }
-        AppDirs::new(if cfg!(debug_assertions) { DEBUG_APP_ID } else { release_id() })
+        AppDirs::new(if cfg!(debug_assertions) {
+            if is_anvil() { ANVIL_DEBUG_APP_ID } else { DEBUG_APP_ID }
+        } else {
+            release_id()
+        })
     })
     .as_ref()
 }
@@ -55,17 +70,18 @@ fn release_id() -> &'static str {
 }
 
 fn pr_id() -> String {
+    let base = base_app_id();
     let pr = option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| {
         id.strip_prefix("ai.opencode.desktop.pr.")
             .or_else(|| id.strip_prefix("anomaly.opencode-rune.pr."))
     });
     match pr {
-        Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{APP_ID}.pr-{n}"),
+        Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{base}.pr-{n}"),
         // Stable and beta are apps of their own beside dev's (`win_install::side_by_side`), each
         // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-opencode`.
         _ => match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some(c @ ("stable" | "beta")) => format!("{APP_ID}.{c}"),
-            _ => APP_ID.to_owned(),
+            Some(c @ ("stable" | "beta")) => format!("{base}.{c}"),
+            _ => base.to_owned(),
         },
     }
 }
@@ -97,7 +113,11 @@ pub fn cache() -> Option<PathBuf> {
 pub fn logs() -> Option<PathBuf> {
     let app = app()?;
     #[cfg(target_os = "macos")]
-    let logs = app.sibling(&format!("opencode-rune{}", app.id().strip_prefix(APP_ID).unwrap_or_default())).logs().to_owned();
+    let logs = {
+        let base = base_app_id();
+        let prefix = if is_anvil() { "anvil-code" } else { "opencode-rune" };
+        app.sibling(&format!("{prefix}{}", app.id().strip_prefix(base).unwrap_or_default())).logs().to_owned()
+    };
     #[cfg(not(target_os = "macos"))]
     let logs = app.logs().to_owned();
     Some(logs)
@@ -115,9 +135,13 @@ pub fn updates() -> Option<PathBuf> {
     let app = app()?;
     #[cfg(target_os = "macos")]
     let cache = {
-        let bundle = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-            Some("beta") => "anomaly.opencode-rune.beta",
-            _ => opencode_feature_updater::mac::TEAM_BUNDLE_ID,
+        let bundle = if is_anvil() {
+            "com.anvilcode.desktop"
+        } else {
+            match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
+                Some("beta") => "anomaly.opencode-rune.beta",
+                _ => opencode_feature_updater::mac::TEAM_BUNDLE_ID,
+            }
         };
         app.sibling(bundle).cache().join("Updates")
     };
@@ -134,6 +158,9 @@ pub fn updates() -> Option<PathBuf> {
 ///   to production (`ai.opencode.desktop`) only when Dev is confirmed absent (also matches
 ///   `perf/launch.bench.ts`, which places its fixture under `config/ai.opencode.desktop`).
 pub fn official() -> Vec<PathBuf> {
+    if is_anvil() {
+        return Vec::new();
+    }
     let Some(app) = app() else { return Vec::new() };
     let names: &[&str] = if app.is_rooted() || cfg!(debug_assertions) {
         &["ai.opencode.desktop.dev", "ai.opencode.desktop"]

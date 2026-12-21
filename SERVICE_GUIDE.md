@@ -11,9 +11,10 @@ Anvil Code и обычный OpenCode могут работать на одно�
 1. **Канал сборки `OPENCODE_CHANNEL=anvil`**
    - Скрипты упаковки ([`package-anvil.sh`](packages/desktop/apps/desktop/scripts/package-anvil.sh), [`package-anvil.ps1`](packages/desktop/apps/desktop/scripts/package-anvil.ps1)) собирают встроенный `opencode-cli` с `OPENCODE_CHANNEL=anvil`.
    - В [`packages/cli/src/services/service-config.ts`](packages/cli/src/services/service-config.ts) это даёт отдельный файл регистрации **`service-anvil.json`** (вместо `service.json`) и отдельный порт по хешу канала (вместо `0xc0de` / `49374`; на Windows порты `>= 0x8000` дополнительно переносятся в диапазон `0x7000`).
-2. **Идентификатор бандла десктопа**
+2. **Идентификатор бандла, профили десктопа и локальный поиск сервера**
    - В [`packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs`](packages/desktop/apps/desktop/src/workspace/servers/sidecar/mod.rs) выбор `service-anvil.json` завязан на `option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop")`.
-   - **Не меняйте** `OPENCODE_RUNE_BUNDLE_ID=com.anvilcode.desktop` и `OPENCODE_CHANNEL=anvil` порознь — при рассинхронизации десктоп попытается подключиться к `service.json` чужого процесса и упадёт с конфликтом сервера.
+   - На старте [`apps/desktop/src/lib.rs`](packages/desktop/apps/desktop/src/lib.rs) дополнительно переводит [`opencode-kit/src/local_service.rs`](packages/desktop/crates/opencode-kit/src/local_service.rs) на `service-anvil.json` и отключает fallback на `:4096`, а [`dirs.rs`](packages/desktop/apps/desktop/src/workspace/system/dirs.rs) / [`install.rs`](packages/desktop/apps/desktop/src/workspace/system/install.rs) изолируют профиль десктопа в `anvil-code.stable` (чтобы Anvil Code и OpenCode работали одновременно без конфликта `opencode.sqlite`, staged `cli/` и версии сервера).
+   - **Не меняйте** `OPENCODE_RUNE_BUNDLE_ID=com.anvilcode.desktop` и `OPENCODE_CHANNEL=anvil` порознь — при рассинхронизации десктоп попытается подключиться к `service.json` чужого процесса и упадёт с конфликтом или предупреждением о перезапуске сервера.
 3. **Фоновый демон переживает закрытие окна**
    - Процесс `opencode-cli serve --service` может оставаться в памяти после `Cmd + Q` / закрытия GUI.
    - Если вы пересобрали сервер (`packages/core` / `packages/cli`), проверяйте, что запущенный сервис обновил версию (`Contents/Resources/opencode-cli --version`), иначе десктоп продолжит общаться со старым демоном.

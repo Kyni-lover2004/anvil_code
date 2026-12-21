@@ -9,12 +9,36 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::Value;
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::client::DEFAULT_SERVER;
 use crate::client::Server;
+
+static CUSTOM_REGISTRATION: OnceLock<String> = OnceLock::new();
+#[cfg(not(target_arch = "wasm32"))]
+static DISABLE_DEFAULT_FALLBACK: AtomicBool = AtomicBool::new(false);
+
+/// Overrides the default `service.json` registration filename (for isolated white-label builds).
+pub fn set_registration_file(name: &str) {
+    let trimmed = name.trim();
+    if !trimmed.is_empty() {
+        let _ = CUSTOM_REGISTRATION.set(trimmed.to_owned());
+    }
+}
+
+/// Disables probing `:4096` (`DEFAULT_SERVER`) when no registration answers (prevents adopting another app's server).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn set_disable_default_fallback(disabled: bool) {
+    DISABLE_DEFAULT_FALLBACK.store(disabled, Ordering::Release);
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn set_disable_default_fallback(_disabled: bool) {}
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct LocalService {
@@ -65,11 +89,17 @@ fn candidate_paths(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let home = rune_core::dirs::home_from(&var);
     let xdg = |k: &str, fallback: &[&str]| set(k).or_else(|| Some(fallback.iter().fold(home.clone()?, |p, part| p.join(part))));
     let local = var("OPENCODE_DESKTOP_SERVER_CHANNEL").is_some_and(|c| c == "local");
-    let registration = if local { "service-local.json" } else { "service.json" };
+    let custom = CUSTOM_REGISTRATION.get().map(String::as_str);
+    let registration = if local {
+        "service-local.json"
+    } else {
+        custom.unwrap_or("service.json")
+    };
+    let config_registration = custom.unwrap_or("service.json");
     [
         xdg("XDG_STATE_HOME", &[".local", "state"]).map(|d| d.join("opencode").join(registration)),
-        set("OPENCODE_CONFIG_DIR").map(|d| d.join("service.json")),
-        xdg("XDG_CONFIG_HOME", &[".config"]).map(|d| d.join("opencode").join("service.json")),
+        set("OPENCODE_CONFIG_DIR").map(|d| d.join(config_registration)),
+        xdg("XDG_CONFIG_HOME", &[".config"]).map(|d| d.join("opencode").join(config_registration)),
     ]
     .into_iter()
     .flatten()
@@ -177,6 +207,12 @@ fn discover_with_service(default: &Server, explicit_env_url: bool, svc: Option<L
         && answers(candidate)
     {
         return (candidate.clone(), Some(true));
+    }
+    if DISABLE_DEFAULT_FALLBACK.load(Ordering::Acquire) {
+        return match reg {
+            Some(candidate) => (candidate, Some(reg_up)),
+            None => (default.clone(), Some(false)),
+        };
     }
     let mut fallback = Server::new(DEFAULT_SERVER);
     if default.media_refs {

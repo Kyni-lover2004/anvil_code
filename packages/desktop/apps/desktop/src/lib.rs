@@ -547,6 +547,10 @@ pub fn run_native() {
         unsafe { std::env::set_var("RUNE_DIRS_ROOT", root) };
     }
     launch::trace::begin();
+    if option_env!("OPENCODE_RUNE_BUNDLE_ID") == Some("com.anvilcode.desktop") {
+        opencode_kit::local_service::set_registration_file("service-anvil.json");
+        opencode_kit::local_service::set_disable_default_fallback(true);
+    }
     telemetry::launched();
     launch::attach_console();
     askpass::run_if_asked();

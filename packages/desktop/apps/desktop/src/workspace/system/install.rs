@@ -335,6 +335,9 @@ fn data_free(exe: &Path) -> Result<(), String> {
 /// stable and beta their own, dev (and a local build) `rune-opencode`; every build
 /// `rune-opencode` under this run's `RUNE_DIRS_ROOT`.
 fn folder_of(id: &str) -> String {
+    if id == win_install::ANVIL_BUNDLE_ID {
+        return if crate::dirs::rooted() { "anvil-code".to_owned() } else { "anvil-code.stable".to_owned() };
+    }
     if crate::dirs::rooted() {
         return "rune-opencode".to_owned();
     }
