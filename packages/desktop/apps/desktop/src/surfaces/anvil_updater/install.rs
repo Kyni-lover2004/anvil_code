@@ -121,6 +121,7 @@ fn location() -> Result<(PathBuf, PathBuf), String> {
 #[cfg(target_os = "macos")]
 fn unpack(archive: &Path, root: &Path, asset: &Asset) -> Result<PathBuf, String> {
     let output = root.join("unpacked");
+    super::send(super::Event::Phase(super::StageStep::Unpacking));
     let status = Command::new("/usr/bin/ditto")
         .args(["-x", "-k"])
         .arg(archive)
@@ -140,6 +141,7 @@ fn unpack(archive: &Path, root: &Path, asset: &Asset) -> Result<PathBuf, String>
     if stamp.trim() != asset.commit {
         return Err("Anvil build stamp does not match the release".into());
     }
+    super::send(super::Event::Phase(super::StageStep::Verifying));
     let status = Command::new("/usr/bin/codesign")
         .args([
             "--verify",

@@ -2,6 +2,7 @@
 //! brand bar in the sidebar footer.
 
 mod art;
+mod grab;
 mod state;
 
 use std::cell::Cell;
@@ -26,6 +27,7 @@ pub(crate) struct Meadow {
     region: RetainedRegion,
     update_revision: Cell<u64>,
     crab: Cell<CrabState>,
+    play: Cell<grab::Play>,
     started: Cell<Option<f64>>,
     now_seen: Cell<f64>,
     last_draw: Cell<Option<f64>>,
@@ -41,6 +43,7 @@ impl Default for Meadow {
             region: RetainedRegion::new(),
             update_revision: Cell::new(0),
             crab: Cell::new(CrabState::Hidden),
+            play: Cell::default(),
             started: Cell::new(None),
             now_seen: Cell::new(0.0),
             last_draw: Cell::new(None),
@@ -102,12 +105,16 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     }
 
     let act_changed = slot.last_activity.replace(activity) != activity || attention && prev == CrabState::Hidden;
-    let state_changed = update_changed || state != prev;
+    let playing = slot.play.get().active();
+    slot.play.set(slot.play.get().expire(now, reduced));
+    let state_changed = (playing && !slot.play.get().active()) || update_changed || state != prev;
 
     if !s.shows_sidebar() || (!*Tracked::untracked(&s.sidebar_open) && !s.peek_state().shown()) {
+        slot.play.set(grab::Play::Idle);
         return false;
     }
     if !slot.region.is_mounted() {
+        slot.play.set(grab::Play::Idle);
         if !reduced {
             tx.wake_after_key(MEADOW_WAKE_KEY, ACTIVE_INTERVAL);
         }
@@ -123,7 +130,7 @@ fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
         return false;
     }
 
-    let active_anim = effect.is_some() || activity.is_work() || !matches!(state, CrabState::Hidden | CrabState::Peeking { .. });
+    let active_anim = playing || effect.is_some() || activity.is_work() || !matches!(state, CrabState::Hidden | CrabState::Peeking { .. });
     let (interval, step_s) = if active_anim { (ACTIVE_INTERVAL, ACTIVE_STEP) } else { (IDLE_INTERVAL, IDLE_STEP) };
     let due = state_changed || act_changed || slot.last_draw.get().is_none_or(|t| now - t >= step_s);
     if due {
@@ -226,7 +233,7 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
     shape = draw_grass_back(shape, width, if reduced { 0.0 } else { t }, p.dark);
     shape = draw_fireflies(shape, width, if reduced { 0.0 } else { t }, activity, celebrating, p.dark);
 
-    if state != CrabState::Hidden {
+    let handle = {
         let mut x = crab_x(state, now, width, if reduced { 0.0 } else { t });
         if errored && !reduced {
             x += ((t * 28.0).sin() * 2.0).round();
@@ -242,13 +249,19 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
             shape = draw_mini_helpers(shape, n, width, if reduced { 0.0 } else { t });
         }
 
-        shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, cur_act, state, if reduced { 0.0 } else { t }, reduced, p.dark);
-    }
+        if let Some(pose) = slot.play.get().pose(now, x, width, reduced) {
+            shape = pose.draw(shape);
+            grab::handle(pose.x, pose.y)
+        } else {
+            shape = draw_crab(shape, x, oy, step_frame, flex_arms, mood, cur_act, state, if reduced { 0.0 } else { t }, reduced, p.dark);
+            grab::handle(x, oy)
+        }
+    };
 
     #[cfg(target_arch = "wasm32")]
     let update_btn: Option<El> = None;
     #[cfg(not(target_arch = "wasm32"))]
-    let update_btn = crate::anvil_updater::button().map(|(btn_text, btn_sub, busy)| {
+    let update_btn = crate::anvil_updater::button().map(|(btn_text, btn_sub, busy, meter)| {
         // Stylized Anvil Code update button sitting directly above the character
         let glow_anim = if busy || reduced { 1.0 } else { (t * 4.0).sin() * 0.5 + 0.5 };
         let accent = hex("#f5ba56");
@@ -268,7 +281,8 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
             .border(1.0, border_col)
             .hover(if p.dark { hex("#2a2720") } else { hex("#fdedd2") })
             .press(if p.dark { hex("#332f26") } else { hex("#fce2b8") })
-            .on_press(|_app: &mut App, tx: &mut Tx| {
+            .on_press(move |_app: &mut App, tx: &mut Tx| {
+                if busy { return; }
                 crate::anvil_updater::click();
                 tx.instant();
             })
@@ -296,10 +310,26 @@ fn build_scene(s: &App, p: &Pal, slot: &Meadow, width: f32) -> El {
                             .color(p.faint)
                             .truncate()
                     )
+                    .children(meter.map(|progress| {
+                        let w = (width - 66.0).max(1.0);
+                        let fill = w * progress as f32;
+                        let mut bar = Shape::new().view_box(w, 4.0)
+                            .rect([0.0, 0.0, w, 4.0], accent.alpha(0.25))
+                            .rect([0.0, 0.0, fill, 4.0], accent);
+                        if !reduced {
+                            let span = if fill == 0.0 { w } else { fill };
+                            let size = span.min(18.0);
+                            let left = (span - size) * (0.5 - 0.5 * (t * 4.0).cos());
+                            bar = bar.rect([left, 0.0, size, 4.0], if fill == 0.0 { accent } else { hex("#fff1c4") });
+                        }
+                        canvas(bar).size(w, 4.0)
+                    }))
             )
     });
 
-    let meadow_canvas = canvas(shape).key("sidebar-meadow-canvas").w(width).h(MEADOW_H).clip_soft(0.0);
+    let meadow_canvas = el().key("sidebar-meadow-scene").size(width, MEADOW_H).clip_soft(0.0)
+        .child(canvas(shape).key("sidebar-meadow-canvas").size(width, MEADOW_H))
+        .child(handle);
 
     let (status_dot, status_label) = if attention {
         (hex("#ece2a8"), Some("?"))

@@ -180,6 +180,11 @@ module.exports = plugin.defineWindow((ctx) => {
         show() {
             const state = Updater.State();
             const phase = state && state.phase;
+            if (phase === "downloading") {
+                const percent = String(state.totalBytes ? Math.floor(100 * (state.bytesDownloaded || 0) / state.totalBytes) : 0);
+                const label = state.stage === "downloading" ? I18n.T("pill.updating", { percent }) : I18n.T("pill.preparing");
+                return { label, title: progressLine(state) || label, busy: true };
+            }
             if (phase !== "ready" && phase !== "download-required" && phase !== "installing") {
                 return null;
             }
@@ -190,7 +195,8 @@ module.exports = plugin.defineWindow((ctx) => {
             };
         },
         run() {
-            act("install");
+            const state = Updater.State();
+            if (state && (state.phase === "ready" || state.phase === "download-required")) act("install");
         },
     });
 
@@ -232,7 +238,8 @@ module.exports = plugin.defineWindow((ctx) => {
                 done: mb(state.bytesDownloaded || 0),
                 total: mb(state.totalBytes),
             });
-            return versionLabel ? `${versionLabel} · ${bytes}` : bytes;
+            const detail = `${Math.floor(100 * (state.bytesDownloaded || 0) / state.totalBytes)}% · ${bytes}`;
+            return versionLabel ? `${versionLabel} · ${detail}` : detail;
         }
         if (stage === "patching" || stage === "unpacking") {
             return versionLabel ? `${I18n.T("toast.applying.title")} · ${versionLabel}` : I18n.T("toast.applying.title");

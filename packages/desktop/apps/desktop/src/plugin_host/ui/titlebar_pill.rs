@@ -169,7 +169,7 @@ pub fn view(app: &App, p: &Pal, vertical: bool, pill: Pill, press: Option<impl F
     // Popover-backed pills follow hover and open state so returning focus on dismissal keeps the
     // keyboard focus ring (`focus_inset`) without expanding the closed pill.
     let focused = !pill.popover_backed && plugins.titlebar_focus.as_deref() == Some(key);
-    let open = hovered || active || focused;
+    let open = hovered || active || focused || (key == "updater.update" && pill.busy && !vertical);
     let side = if vertical { 28.0 } else { 20.0 };
     let busy = pill.busy;
     let reduced = *app.appearance_state.reduced_motion;

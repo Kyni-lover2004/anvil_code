@@ -245,19 +245,19 @@ pub(super) fn target_x_for(activity: CrabActivity, width: f32, t: f32) -> f32 {
             let span = (width * 0.24).max(24.0);
             ((width * 0.46 - 12.0) + (t * 1.4).sin() * span * 0.55).clamp(16.0, (width - 42.0).max(24.0))
         }
-        CrabActivity::Idle => -28.0,
+        CrabActivity::Idle => 14.0,
     }
 }
 
 pub(super) fn crab_x(state: CrabState, now: f64, width: f32, base_t: f32) -> f32 {
-    let off = -28.0;
+    let rest = target_x_for(CrabActivity::Idle, width, base_t); // Rest on the grass where the pointer can still reach us.
     match state {
-        CrabState::Hidden => off,
+        CrabState::Hidden => rest,
         CrabState::Peeking { .. } => target_x_for(CrabActivity::UserTyping, width, base_t),
         CrabState::Entering { started } => {
             let t = ((now - started) / ENTER_SECS).clamp(0.0, 1.0) as f32;
             let dest = (width * 0.36 - 12.0).max(24.0);
-            off + (dest - off) * Easing::EASE_OUT.eval(t)
+            rest + (dest - rest) * Easing::EASE_OUT.eval(t)
         }
         CrabState::Active { activity, from_x, switched_at, .. } => {
             let dest = target_x_for(activity, width, base_t);
@@ -267,7 +267,7 @@ pub(super) fn crab_x(state: CrabState, now: f64, width: f32, base_t: f32) -> f32
         CrabState::Celebrating { at_x, .. } | CrabState::Errored { at_x, .. } => at_x,
         CrabState::Leaving { started, from_x } => {
             let t = ((now - started) / LEAVE_SECS).clamp(0.0, 1.0) as f32;
-            from_x + (off - from_x) * Easing::EASE_IN.eval(t)
+            from_x + (rest - from_x) * Easing::EASE_IN.eval(t)
         }
     }
 }

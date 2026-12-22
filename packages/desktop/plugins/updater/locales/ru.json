@@ -1,4 +1,10 @@
 {
+  "pill.updating": "Загрузка {{percent}}%",
+  "pill.preparing": "Подготовка…",
+  "row.downloading.bytes": "{{done}} / {{total}} МБ",
+  "toast.applying.title": "Применение обновления…",
+  "toast.verifying.title": "Проверка обновления…",
+  "toast.staging.description": "Anvil Code {{version}}",
   "status.label": "Обновить",
   "action.checkNow": "Проверить сейчас",
   "action.checking": "Проверка…",

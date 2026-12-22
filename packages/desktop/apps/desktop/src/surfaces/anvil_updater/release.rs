@@ -14,7 +14,7 @@ pub(super) struct Asset {
     pub commit: String,
     pub name: String,
     url: String,
-    bytes: u64,
+    pub(super) bytes: u64,
     sha256: String,
 }
 
@@ -164,12 +164,13 @@ fn copy_verified(
     reader: &mut dyn Read,
     writer: &mut dyn Write,
     asset: &Asset,
-    progress: fn(u8),
+    progress: fn(u64),
 ) -> Result<(), String> {
     let mut buf = [0u8; 64 * 1024];
     let mut hasher = Sha256::new();
     let mut downloaded = 0;
-    let mut previous = 0;
+    let mut previous = None;
+    let mut last = std::time::Instant::now();
     loop {
         let n = reader
             .read(&mut buf)
@@ -184,11 +185,13 @@ fn copy_verified(
         writer.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         hasher.update(&buf[..n]);
         let percent = (downloaded * 100 / asset.bytes).min(99) as u8;
-        if percent >= previous + 2 {
-            previous = percent;
-            progress(percent);
+        if previous != Some(percent) || downloaded == asset.bytes || last.elapsed().as_millis() >= 250 {
+            previous = Some(percent);
+            last = std::time::Instant::now();
+            progress(downloaded);
         }
     }
+    super::send(super::Event::Phase(super::StageStep::Verifying));
     if downloaded != asset.bytes || format!("{:x}", hasher.finalize()) != asset.sha256 {
         return Err("Incomplete or changed update. Check the connection and retry.".into());
     }

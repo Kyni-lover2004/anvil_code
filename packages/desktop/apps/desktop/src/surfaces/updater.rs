@@ -503,6 +503,9 @@ pub(crate) fn run_menu(s: &mut App) {
 pub(crate) fn pending_version_untracked(s: &App) -> Option<String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        if crate::anvil_updater::active() {
+            return crate::anvil_updater::view().version;
+        }
         s.kernel.slots.untracked(&UPDATER).service().and_then(|svc| match &svc.borrow().snapshot().state {
             opencode_feature_updater::machine::View::Ready(v)
             | opencode_feature_updater::machine::View::DownloadRequired(v)

@@ -14,6 +14,7 @@ mod install;
 mod release;
 
 use install::Stage;
+use opencode_feature_updater::platform::StageStep;
 use release::Asset;
 
 const INTERVAL: Duration = Duration::from_secs(600);
@@ -23,12 +24,19 @@ static REVISION: AtomicU64 = AtomicU64::new(1);
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 static WAKER: Mutex<Option<rune::Waker>> = Mutex::new(None);
 
+#[derive(Clone)]
+struct Transfer {
+    done: u64,
+    asset: Arc<Asset>,
+    stage: StageStep,
+}
+
 enum State {
     Idle,
     Checking,
     Current(Instant),
     Available(Arc<Asset>),
-    Downloading(u8),
+    Downloading(Transfer),
     Staged(Arc<Stage>),
     Asking(Arc<Stage>),
     Paused(Arc<Stage>),
@@ -42,7 +50,8 @@ enum Event {
     Check,
     Click,
     Checked(Result<Option<Asset>, String>, Instant),
-    Progress(u8),
+    Progress(u64),
+    Phase(StageStep),
     Prepared(Stage),
     Consent(bool),
     Failed(String, Instant),
@@ -75,12 +84,32 @@ fn step(state: &mut State, event: Event) -> Option<Action> {
         (State::Checking, Event::Checked(Err(error), now)) | (_, Event::Failed(error, now)) => {
             (State::Error(error, now + INTERVAL), Action::None)
         }
-        (State::Available(asset), Event::Click) => {
-            (State::Downloading(0), Action::Download(asset.clone()))
+        (State::Available(asset), Event::Click) => (
+            State::Downloading(Transfer {
+                done: 0,
+                asset: asset.clone(),
+                stage: StageStep::Downloading { delta: false },
+            }),
+            Action::Download(asset.clone()),
+        ),
+        (State::Downloading(prev), Event::Progress(n))
+            if n > prev.done && n <= prev.asset.bytes =>
+        {
+            (
+                State::Downloading(Transfer {
+                    done: n,
+                    ..prev.clone()
+                }),
+                Action::None,
+            )
         }
-        (State::Downloading(prev), Event::Progress(n)) if n > *prev => {
-            (State::Downloading(n), Action::None)
-        }
+        (State::Downloading(prev), Event::Phase(stage)) => (
+            State::Downloading(Transfer {
+                stage,
+                ..prev.clone()
+            }),
+            Action::None,
+        ),
         (State::Downloading(_), Event::Prepared(stage)) => {
             (State::Staged(Arc::new(stage)), Action::None)
         }
@@ -119,7 +148,7 @@ fn fail(msg: String) {
     send(Event::Failed(msg, Instant::now()));
 }
 
-fn progress(n: u8) {
+fn progress(n: u64) {
     send(Event::Progress(n));
 }
 
@@ -212,8 +241,12 @@ pub(crate) fn view() -> StateView {
             view.version = Some(asset.commit[..8].to_owned());
             "ready"
         }
-        State::Downloading(percent) => {
-            view.progress = Some(f64::from(*percent) / 100.0);
+        State::Downloading(t) => {
+            view.version = Some(t.asset.commit[..8].to_owned());
+            view.progress = Some(t.done as f64 / t.asset.bytes as f64);
+            view.stage = Some(t.stage);
+            view.bytes_downloaded = Some(t.done);
+            view.total_bytes = Some(t.asset.bytes);
             "downloading"
         }
         State::Paused(stage) => {
@@ -231,23 +264,49 @@ pub(crate) fn view() -> StateView {
     view
 }
 
-pub(crate) fn button() -> Option<(&'static str, String, bool)> {
+pub(crate) fn button() -> Option<(&'static str, String, bool, Option<f32>)> {
     let ru = opencode_i18n::locale().id() == "ru";
     let label = |en, russian| if ru { russian } else { en };
     let guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    Some(match &*guard {
+    let mut meter = None;
+    let (title, detail, busy) = match &*guard {
         State::Available(asset) => (
             label("Update and restart", "Обновить и перезапустить"),
             format!("Anvil Code · {}", &asset.commit[..8]),
             false,
         ),
-        State::Downloading(pct) => (label("Downloading…", "Загрузка…"), format!("{pct}%"), true),
+        State::Downloading(t) => {
+            meter = Some(t.done as f32 / t.asset.bytes as f32);
+            let title = match t.stage {
+                StageStep::Verifying => label("Verifying…", "Проверка…"),
+                StageStep::Unpacking => label("Unpacking…", "Распаковка…"),
+                _ if t.done == 0 => label("Connecting…", "Подключение…"),
+                _ => label("Downloading…", "Загрузка…"),
+            };
+            let mb = |bytes: u64| bytes as f64 / 1e6;
+            (
+                title,
+                format!(
+                    "{}% · {:.1} / {:.1} {}",
+                    t.done * 100 / t.asset.bytes,
+                    mb(t.done),
+                    mb(t.asset.bytes),
+                    label("MB", "МБ")
+                ),
+                true,
+            )
+        }
         State::Paused(_) => (
             label("Restart to apply", "Перезапустить"),
             label("Update ready", "Обновление готово").into(),
             false,
         ),
-        State::Staged(_) | State::Asking(_) | State::Approved(_) | State::Installing => (
+        State::Staged(_) | State::Asking(_) => (
+            label("Update ready", "Обновление готово"),
+            label("Confirm restart", "Подтвердите перезапуск").into(),
+            true,
+        ),
+        State::Approved(_) | State::Installing => (
             label("Restarting…", "Перезапуск…"),
             "Anvil Code".into(),
             true,
@@ -258,7 +317,8 @@ pub(crate) fn button() -> Option<(&'static str, String, bool)> {
             false,
         ),
         _ => return None,
-    })
+    };
+    Some((title, detail, busy, meter))
 }
 
 type Callback = Box<dyn FnOnce(Option<StateView>)>;
